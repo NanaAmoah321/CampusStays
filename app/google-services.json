@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "457300887432",
+    "project_id": "campusstays-3458d",
+    "storage_bucket": "campusstays-3458d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:457300887432:android:682069a803498a329d1c3d",
+        "android_client_info": {
+          "package_name": "com.campusstays.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDfAfCkdKZqpvhjCp-6Nmm5OSzegLHWK9U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

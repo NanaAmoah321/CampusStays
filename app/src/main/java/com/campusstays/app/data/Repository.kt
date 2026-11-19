@@ -4,11 +4,12 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * Repository layer serving as the single source of truth for the application.
- * Encapsulates access to Room DAOs and provides reactive Flows to ViewModels.
+ * Encapsulates access to Room DAOs and Firebase Cloud Firestore, providing reactive Flows to ViewModels.
  */
 class Repository(db: AppDatabase) {
     private val accommodations = db.accommodationDao()
     private val profiles = db.profileDao()
+    val cloudRepo = CloudRepository(db)
 
     /** Reactive stream of all accommodations in the database. */
     val all: Flow<List<Accommodation>> = accommodations.observeAll()
@@ -35,8 +36,12 @@ class Repository(db: AppDatabase) {
     /** Toggles or sets saved bookmark status for an accommodation. */
     suspend fun setSaved(id: Long, saved: Boolean) = accommodations.setSaved(id, saved)
 
-    /** Inserts a new user-added accommodation into the database. */
-    suspend fun add(accommodation: Accommodation): Long = accommodations.insert(accommodation)
+    /** Inserts a new user-added accommodation into local Room DB and syncs to Firebase Firestore cloud. */
+    suspend fun add(accommodation: Accommodation): Long {
+        val localId = accommodations.insert(accommodation)
+        cloudRepo.publishToCloud(accommodation.copy(id = localId))
+        return localId
+    }
 
     /** Deletes an accommodation listing from the database. */
     suspend fun delete(id: Long) = accommodations.delete(id)
@@ -50,11 +55,10 @@ class Repository(db: AppDatabase) {
         profiles.upsert(UserProfile(id = 1, isOnboarded = false))
     }
 
-    /** Populates sample data into Room DB on first application startup. */
+    /** Populates sample data into Room DB & Firebase Firestore on first application startup. */
     suspend fun seedIfEmpty() {
         if (accommodations.count() == 0) accommodations.insertAll(SeedData.accommodations)
         if (profiles.get() == null) profiles.upsert(UserProfile())
+        cloudRepo.seedCloudIfEmpty()
     }
 }
-
-
