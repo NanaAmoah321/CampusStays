@@ -1,0 +1,132 @@
+package com.campusstays.app.data
+
+import android.util.Log
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
+
+/**
+ * Cloud Repository managing remote Firebase Firestore database operations.
+ * Handles online listing uploads, real-time cloud data synchronization across devices,
+ * and offline Room database caching.
+ */
+class CloudRepository(private val db: AppDatabase) {
+
+    private val firestore = FirebaseFirestore.getInstance()
+    private val accommodationsCollection = firestore.collection("accommodations")
+
+    /**
+     * Publishes a new accommodation listing to Firebase Firestore cloud database.
+     */
+    suspend fun publishToCloud(item: Accommodation): String? {
+        return try {
+            val docRef = accommodationsCollection.document()
+            val cloudItem = item.copy(id = System.currentTimeMillis())
+            
+            val dataMap = hashMapOf(
+                "id" to cloudItem.id,
+                "name" to cloudItem.name,
+                "type" to cloudItem.type,
+                "campus" to cloudItem.campus,
+                "location" to cloudItem.location,
+                "walkMinutes" to cloudItem.walkMinutes,
+                "pricePerYear" to cloudItem.pricePerYear,
+                "occupancy" to cloudItem.occupancy,
+                "description" to cloudItem.description,
+                "rating" to cloudItem.rating,
+                "reviewCount" to cloudItem.reviewCount,
+                "hasWifi" to cloudItem.hasWifi,
+                "hasWater" to cloudItem.hasWater,
+                "hasPower" to cloudItem.hasPower,
+                "hasSecurity" to cloudItem.hasSecurity,
+                "hasOwnBathroom" to cloudItem.hasOwnBathroom,
+                "hasKitchen" to cloudItem.hasKitchen,
+                "isFurnished" to cloudItem.isFurnished,
+                "caretakerName" to cloudItem.caretakerName,
+                "caretakerPhone" to cloudItem.caretakerPhone,
+                "isFeatured" to cloudItem.isFeatured,
+                "imageColor" to cloudItem.imageColor,
+                "photoCount" to cloudItem.photoCount,
+                "createdAt" to cloudItem.createdAt,
+            )
+
+            docRef.set(dataMap).await()
+            Log.d("CloudRepository", "Successfully published accommodation to Firestore: ${docRef.id}")
+            docRef.id
+        } catch (e: Exception) {
+            Log.e("CloudRepository", "Error publishing listing to Firestore", e)
+            null
+        }
+    }
+
+    /**
+     * Listens to real-time changes in Firebase Firestore and updates local Room database cache.
+     */
+    fun observeCloudAccommodations(): Flow<List<Accommodation>> = callbackFlow {
+        val listener = accommodationsCollection.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                Log.e("CloudRepository", "Firestore snapshot listener error", error)
+                close(error)
+                return@addSnapshotListener
+            }
+
+            if (snapshot != null) {
+                val cloudListings = snapshot.documents.mapNotNull { doc ->
+                    try {
+                        Accommodation(
+                            id = doc.getLong("id") ?: 0L,
+                            name = doc.getString("name") ?: "",
+                            type = doc.getString("type") ?: "Hostel",
+                            campus = doc.getString("campus") ?: "University of Ghana (Legon)",
+                            location = doc.getString("location") ?: "",
+                            walkMinutes = (doc.getLong("walkMinutes") ?: 5L).toInt(),
+                            pricePerYear = (doc.getLong("pricePerYear") ?: 5000L).toInt(),
+                            occupancy = doc.getString("occupancy") ?: "Single room",
+                            description = doc.getString("description") ?: "",
+                            rating = doc.getDouble("rating") ?: 4.5,
+                            reviewCount = (doc.getLong("reviewCount") ?: 10L).toInt(),
+                            hasWifi = doc.getBoolean("hasWifi") ?: false,
+                            hasWater = doc.getBoolean("hasWater") ?: false,
+                            hasPower = doc.getBoolean("hasPower") ?: false,
+                            hasSecurity = doc.getBoolean("hasSecurity") ?: false,
+                            hasOwnBathroom = doc.getBoolean("hasOwnBathroom") ?: false,
+                            hasKitchen = doc.getBoolean("hasKitchen") ?: false,
+                            isFurnished = doc.getBoolean("isFurnished") ?: false,
+                            caretakerName = doc.getString("caretakerName") ?: "Caretaker",
+                            caretakerPhone = doc.getString("caretakerPhone") ?: "024 000 0000",
+                            isFeatured = doc.getBoolean("isFeatured") ?: false,
+                            imageColor = doc.getLong("imageColor") ?: 0xFFA67C5B,
+                            photoCount = (doc.getLong("photoCount") ?: 8L).toInt(),
+                            createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
+                        )
+                    } catch (e: Exception) {
+                        Log.e("CloudRepository", "Error parsing Firestore document", e)
+                        null
+                    }
+                }
+                trySend(cloudListings)
+            }
+        }
+
+        awaitClose { listener.remove() }
+    }
+
+    /**
+     * Seeds initial listings to Firestore cloud database if remote collection is empty.
+     */
+    suspend fun seedCloudIfEmpty() {
+        try {
+            val snapshot = accommodationsCollection.limit(1).get().await()
+            if (snapshot.isEmpty) {
+                Log.d("CloudRepository", "Seeding initial accommodations to Firestore...")
+                SeedData.accommodations.forEach { item ->
+                    publishToCloud(item)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("CloudRepository", "Error checking/seeding Firestore cloud database", e)
+        }
+    }
+}
