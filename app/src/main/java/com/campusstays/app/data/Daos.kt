@@ -1,0 +1,88 @@
+package com.campusstays.app.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Data Access Object (DAO) for accommodation operations in Room DB.
+ * Connects reactive Kotlin Flows directly to SQLite queries.
+ */
+@Dao
+interface AccommodationDao {
+
+    /** Observes all accommodations sorted by featured status, rating, and walking distance. */
+    @Query("SELECT * FROM accommodations ORDER BY isFeatured DESC, rating DESC, walkMinutes ASC")
+    fun observeAll(): Flow<List<Accommodation>>
+
+    /** Observes accommodations matching a specific university campus. */
+    @Query("SELECT * FROM accommodations WHERE campus = :campus ORDER BY isFeatured DESC, rating DESC, walkMinutes ASC")
+    fun observeByCampus(campus: String): Flow<List<Accommodation>>
+
+    /** Observes a single accommodation by its unique ID. */
+    @Query("SELECT * FROM accommodations WHERE id = :id")
+    fun observeById(id: Long): Flow<Accommodation?>
+
+    /** Observes all saved (bookmarked) accommodations. */
+    @Query("SELECT * FROM accommodations WHERE isSaved = 1 ORDER BY name")
+    fun observeSaved(): Flow<List<Accommodation>>
+
+    /** Gets the minimum annual price across all listings in the database. */
+    @Query("SELECT MIN(pricePerYear) FROM accommodations")
+    suspend fun getMinPrice(): Int?
+
+    /** Gets the maximum annual price across all listings in the database. */
+    @Query("SELECT MAX(pricePerYear) FROM accommodations")
+    suspend fun getMaxPrice(): Int?
+
+    /** Updates the bookmark/saved status for a specific accommodation. */
+    @Query("UPDATE accommodations SET isSaved = :saved WHERE id = :id")
+    suspend fun setSaved(id: Long, saved: Boolean)
+
+    /** Clears all saved bookmarks in the database. */
+    @Query("UPDATE accommodations SET isSaved = 0")
+    suspend fun clearSaved()
+
+    /** Inserts a new accommodation listing and returns its auto-generated row ID. */
+    @Insert
+    suspend fun insert(accommodation: Accommodation): Long
+
+    /** Inserts a batch list of accommodations (used for seeding). */
+    @Insert
+    suspend fun insertAll(list: List<Accommodation>)
+
+    /** Deletes an accommodation listing by its ID. */
+    @Query("DELETE FROM accommodations WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    /** Counts the total number of accommodation entries in the database. */
+    @Query("SELECT COUNT(*) FROM accommodations")
+    suspend fun count(): Int
+}
+
+/**
+ * Data Access Object (DAO) for managing the student profile in Room DB.
+ */
+@Dao
+interface ProfileDao {
+
+    /** Observes the single active student profile (ID = 1). */
+    @Query("SELECT * FROM user_profile WHERE id = 1")
+    fun observe(): Flow<UserProfile?>
+
+    /** Fetches the active student profile synchronously inside a coroutine. */
+    @Query("SELECT * FROM user_profile WHERE id = 1")
+    suspend fun get(): UserProfile?
+
+    /** Inserts or updates (upserts) the student profile. */
+    @Upsert
+    suspend fun upsert(profile: UserProfile)
+
+    /** Clears the profile entry from the database. */
+    @Query("DELETE FROM user_profile WHERE id = 1")
+    suspend fun clear()
+}
+
+

@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.CampusStays" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F5F5F8</item>
+    </style>
+</resources>

@@ -1,0 +1,33 @@
+package com.campusstays.app
+
+import android.app.Application
+import com.campusstays.app.data.AppDatabase
+import com.campusstays.app.data.Repository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/**
+ * Application class for Campus Stays.
+ * Initializes the Room database repository and seeds initial accommodation listings on startup.
+ */
+class CampusStaysApp : Application() {
+
+    /** Singleton repository instance accessible across the application scope. */
+    lateinit var repository: Repository
+        private set
+
+    /** Application coroutine scope bound to I/O thread. */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onCreate() {
+        super.onCreate()
+        // Initialize Room Database & Repository
+        repository = Repository(AppDatabase.get(this))
+
+        // Pre-populate sample listings if database is empty on first launch
+        appScope.launch { repository.seedIfEmpty() }
+    }
+}
+

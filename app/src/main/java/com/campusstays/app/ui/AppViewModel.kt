@@ -1,0 +1,198 @@
+package com.campusstays.app.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.campusstays.app.CampusStaysApp
+import com.campusstays.app.data.Accommodation
+import com.campusstays.app.data.Repository
+import com.campusstays.app.data.UserProfile
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * Enumeration of available housing facilities/amenities.
+ */
+enum class Facility(val label: String) {
+    WIFI("Wi-Fi"), WATER("Running water"), BATHROOM("Own bathroom"),
+    SECURITY("Security"), KITCHEN("Kitchen"), FURNISHED("Furnished");
+
+    /** Helper method to check if an accommodation possesses this facility. */
+    fun isIn(a: Accommodation): Boolean = when (this) {
+        WIFI -> a.hasWifi
+        WATER -> a.hasWater
+        BATHROOM -> a.hasOwnBathroom
+        SECURITY -> a.hasSecurity
+        KITCHEN -> a.hasKitchen
+        FURNISHED -> a.isFurnished
+    }
+}
+
+/**
+ * Sorting options for search and recommendation results.
+ */
+enum class SortOption(val label: String) {
+    RECOMMENDED("Recommended"),
+    RATING("Top Rated"),
+    PRICE_LOW("Price: Low to High"),
+    PRICE_HIGH("Price: High to Low"),
+    WALKING_DISTANCE("Closest Walk"),
+}
+
+const val PRICE_MIN = 1000
+const val PRICE_MAX = 15000
+
+/**
+ * Data class representing current filter parameters.
+ */
+data class Filters(
+    val query: String = "",
+    val campus: String? = null,
+    val types: Set<String> = emptySet(),
+    val minPrice: Int = PRICE_MIN,
+    val maxPrice: Int = PRICE_MAX,
+    val maxWalkMinutes: Int? = null,
+    val facilities: Set<Facility> = emptySet(),
+    val sortBy: SortOption = SortOption.RECOMMENDED,
+) {
+    /** Checks if a given accommodation satisfies the current filter constraints. */
+    fun matches(a: Accommodation): Boolean {
+        val q = query.trim()
+        if (q.isNotEmpty() && !a.name.contains(q, true) && !a.location.contains(q, true) &&
+            !a.type.contains(q, true) && !a.campus.contains(q, true)
+        ) return false
+        if (campus != null && !a.campus.equals(campus, ignoreCase = true)) return false
+        if (types.isNotEmpty() && a.type !in types) return false
+        if (a.pricePerYear !in minPrice..maxPrice) return false
+        if (maxWalkMinutes != null && a.walkMinutes > maxWalkMinutes) return false
+        return facilities.all { it.isIn(a) }
+    }
+
+    /** Returns count of active filter parameters to display badge indicators. */
+    val activeCount: Int
+        get() = (if (campus != null) 1 else 0) +
+            (if (types.isNotEmpty()) 1 else 0) +
+            (if (minPrice != PRICE_MIN || maxPrice != PRICE_MAX) 1 else 0) +
+            (if (maxWalkMinutes != null) 1 else 0) + facilities.size
+}
+
+/**
+ * Central ViewModel managing application state, state flows, and business logic
+ * for recommendations, filtering, sorting, bookmarks, and student profile updates.
+ */
+class AppViewModel(private val repo: Repository) : ViewModel() {
+
+    /** All accommodations in database. */
+    val all: StateFlow<List<Accommodation>> =
+        repo.all.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Bookmarked/saved accommodations. */
+    val saved: StateFlow<List<Accommodation>> =
+        repo.saved.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Active student profile. */
+    val profile: StateFlow<UserProfile> =
+        repo.profile.map { it ?: UserProfile() }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, UserProfile())
+
+    private val _filters = MutableStateFlow(Filters())
+    val filters: StateFlow<Filters> = _filters.asStateFlow()
+
+    /**
+     * Calculates a dynamic recommendation match score percentage (55% - 99%)
+     * based on student profile preferences (campus, budget, walk distance, housing type).
+     */
+    fun calculateMatchScore(a: Accommodation, p: UserProfile): Int {
+        var score = 45
+        if (a.campus.equals(p.campus, ignoreCase = true)) score += 25
+        if (a.type.equals(p.preferredType, ignoreCase = true)) score += 15
+        if (a.pricePerYear <= p.maxBudget) score += 10
+        if (a.walkMinutes <= p.maxWalkMinutes) score += 5
+        return score.coerceIn(55, 99)
+    }
+
+    /**
+     * Recommended accommodations ranked by match score for the active student profile.
+     */
+    val recommended: StateFlow<List<Pair<Accommodation, Int>>> =
+        combine(repo.all, profile) { list, p ->
+            list.map { a -> a to calculateMatchScore(a, p) }
+                .sortedByDescending { it.second }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Filtered and sorted list of accommodations matching current search query and filters.
+     */
+    val results: StateFlow<List<Accommodation>> =
+        combine(repo.all, _filters, profile) { list, f, p ->
+            val filtered = list.filter(f::matches)
+            when (f.sortBy) {
+                SortOption.RECOMMENDED -> filtered.sortedByDescending { calculateMatchScore(it, p) }
+                SortOption.RATING -> filtered.sortedByDescending { it.rating }
+                SortOption.PRICE_LOW -> filtered.sortedBy { it.pricePerYear }
+                SortOption.PRICE_HIGH -> filtered.sortedByDescending { it.pricePerYear }
+                SortOption.WALKING_DISTANCE -> filtered.sortedBy { it.walkMinutes }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Retrieves an accommodation Flow by ID. */
+    fun accommodation(id: Long): Flow<Accommodation?> = repo.byId(id)
+
+    /** Updates active filter settings. */
+    fun setFilters(filters: Filters) { _filters.value = filters }
+
+    /** Updates search query. */
+    fun setQuery(query: String) { _filters.value = _filters.value.copy(query = query) }
+
+    /** Updates sorting order. */
+    fun setSortBy(sortBy: SortOption) { _filters.value = _filters.value.copy(sortBy = sortBy) }
+
+    /** Resets filters to default state. */
+    fun resetFilters() { _filters.value = Filters() }
+
+    /** Toggles bookmark status for an accommodation. */
+    fun toggleSaved(a: Accommodation) {
+        viewModelScope.launch { repo.setSaved(a.id, !a.isSaved) }
+    }
+
+    /** Updates student profile properties in Room DB. */
+    fun updateProfile(change: (UserProfile) -> UserProfile) {
+        viewModelScope.launch { repo.saveProfile(change(profile.value)) }
+    }
+
+    /** Adds a new accommodation listing to Room DB. */
+    fun addListing(a: Accommodation) {
+        viewModelScope.launch { repo.add(a) }
+    }
+
+    /** Deletes an accommodation listing from Room DB. */
+    fun deleteListing(id: Long) {
+        viewModelScope.launch { repo.delete(id) }
+    }
+
+    /** Logs out and resets profile state. */
+    fun logOut() {
+        viewModelScope.launch { repo.logOut() }
+    }
+
+    companion object {
+        /** ViewModel Factory using Application Repository. */
+        val Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as CampusStaysApp
+                AppViewModel(app.repository)
+            }
+        }
+    }
+}
+
+
