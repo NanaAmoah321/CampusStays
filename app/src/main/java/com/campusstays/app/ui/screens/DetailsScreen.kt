@@ -1,5 +1,6 @@
 package com.campusstays.app.ui.screens
 
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -35,36 +36,29 @@ import com.campusstays.app.ui.AppViewModel
 import com.campusstays.app.ui.components.*
 import com.campusstays.app.ui.theme.Ink
 import com.campusstays.app.ui.theme.Tan
+import androidx.core.net.toUri
 
-/**
- * Details Screen Composable.
- * Displays comprehensive details for a single selected accommodation listing:
- * - Interactive photo carousel
- * - System share intent (ACTION_SEND)
- * - Heart bookmark toggle
- * - Profile match score breakdown card (e.g., 96% Match)
- * - Facility & amenity tiles
- * - Caretaker contact card
- * - Direct phone dialing (ACTION_DIAL) and SMS prefilled messaging (ACTION_SENDTO)
- */
 @Composable
 fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
-    // Observe single accommodation item Flow from Room DB by ID
     val flow = remember(id) { vm.accommodation(id) }
     val item by flow.collectAsStateWithLifecycle(initialValue = null)
     val profile by vm.profile.collectAsStateWithLifecycle()
     val a = item ?: return Box(Modifier.fillMaxSize())
 
+    // MODIFICATION/ADDITION: Observe customer reviews stream and state for review dialog
+    val reviewsFlow = remember(a.id) { vm.reviews(a.id) }
+    val reviews by reviewsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    var showReviewDialog by remember { mutableStateOf(false) }
+
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
     var photoIndex by remember { mutableIntStateOf(1) }
 
-    // Calculate match score percentage against active student profile
     val matchScore = vm.calculateMatchScore(a, profile)
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            
+
             // Section 1: Header Image Box with Interactive Photo Carousel & Share/Delete/Heart Actions
             Box(Modifier.fillMaxWidth().height(300.dp)) {
                 HouseImage(
@@ -77,8 +71,7 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     RoundIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
                     Spacer(Modifier.weight(1f))
-                    
-                    // Share listing action using Android System Intent.ACTION_SEND
+
                     RoundIcon(Icons.Outlined.Share, "Share") {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
@@ -88,18 +81,15 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
                         context.startActivity(Intent.createChooser(shareIntent, "Share Listing"))
                     }
                     Spacer(Modifier.width(8.dp))
-                    
-                    // Delete listing icon if user added this property
+
                     if (a.isUserAdded) {
                         RoundIcon(Icons.Outlined.Delete, "Delete listing") { confirmDelete = true }
                         Spacer(Modifier.width(8.dp))
                     }
-                    
-                    // Bookmark heart button
+
                     HeartButton(a.isSaved, { vm.toggleSaved(a) }, size = 40.dp, onImage = true)
                 }
-                
-                // Photo pagination counter overlay
+
                 Text(
                     "$photoIndex / ${a.photoCount} (Tap to change)",
                     color = Color.White,
@@ -112,8 +102,7 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
 
             // Section 2: Housing Details Body
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                
-                // Title, University Tag & Type Pill
+
                 Row(verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
                         Text(a.name, style = MaterialTheme.typography.titleLarge)
@@ -123,17 +112,14 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
                     Pill(a.type, Modifier.padding(top = 4.dp))
                 }
 
-                // Average Rating Stars & Location Line
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RatingBar(a.rating, reviewCount = a.reviewCount)
                     Spacer(Modifier.width(12.dp))
                     LocationLine("${a.location}, ${a.walkMinutes} min walk")
                 }
 
-                // Annual Price Tag
                 PriceLine(a.pricePerYear, big = true)
 
-                // Recommendation Match Breakdown Card
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)),
@@ -154,7 +140,6 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
                     }
                 }
 
-                // Facility & Amenity Tiles Carousel
                 val tiles = facilityTiles(a)
                 if (tiles.isNotEmpty()) {
                     Text("Facilities & Amenities", style = MaterialTheme.typography.titleSmall)
@@ -163,11 +148,10 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
                     }
                 }
 
-                // Occupancy & Description
                 Text(a.occupancy, style = MaterialTheme.typography.titleSmall)
                 Text(a.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                // Caretaker / Contact Information Card
+                // Caretaker Information Card
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -185,12 +169,91 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
                         }
                     }
                 }
+
+                // MODIFICATION/ADDITION: Student Reviews & Feedback Section
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+
+                        // Header Row with Title and "Write a Review" button
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    "Student Reviews & Feedback",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "${reviews.size} total reviews",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            // "Write a Review" button opening review dialog
+                            Button(
+                                onClick = { showReviewDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Color.White),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Outlined.RateReview, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Write a Review", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+
+                        // Summary Rating Overview Box
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                .padding(12.dp)
+                        ) {
+                            Text(
+                                String.format(java.util.Locale.US, "%.1f", a.rating),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                RatingBar(a.rating)
+                                Text(
+                                    "Based on ${a.reviewCount} student ratings",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+
+                        // Scrollable List of Customer Review Cards
+                        if (reviews.isEmpty()) {
+                            EmptyNote("No student reviews yet. Be the first to leave feedback for this accommodation!")
+                        } else {
+                            reviews.forEach { review ->
+                                ReviewCard(review)
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        // Section 3: Bottom Contact Action Buttons (Call Caretaker & Message Caretaker)
+        // Section 3: Bottom Action Buttons
         Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Call caretaker using Android Intent.ACTION_DIAL
             Button(
                 onClick = { dial(context, a.caretakerPhone) },
                 shape = RoundedCornerShape(14.dp),
@@ -199,8 +262,7 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
             ) {
                 Icon(Icons.Outlined.Call, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Call Caretaker")
             }
-            
-            // Message caretaker via SMS (ACTION_SENDTO) prefilled with student details
+
             Button(
                 onClick = {
                     val body = "Hi ${a.caretakerName}, my name is ${profile.name} (${profile.email}). I am looking for accommodation for the ${profile.lookingFor} at ${profile.campus}. I am interested in ${a.name}. Is a space currently available?"
@@ -215,7 +277,17 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
         }
     }
 
-    // Confirmation dialog for deleting user-added listings
+    // MODIFICATION/ADDITION: Display AddReviewDialog modal when user taps "Write a Review"
+    if (showReviewDialog) {
+        AddReviewDialog(
+            defaultStudentName = profile.name,
+            onDismiss = { showReviewDialog = false },
+            onSubmit = { name, rating, comment ->
+                vm.addReview(a.id, name, rating, comment)
+            }
+        )
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -229,7 +301,59 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
     }
 }
 
-// Helper function to extract facility icon and label pairs for an accommodation
+/**
+ * MODIFICATION/ADDITION: ReviewCard Composable.
+ * Renders individual student review card displaying Student Name, Star Rating, Date, and Comment.
+ */
+@Composable
+private fun ReviewCard(review: com.campusstays.app.data.Review) {
+    val formattedDate = remember(review.createdAt) {
+        val sdf = java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.US)
+        sdf.format(java.util.Date(review.createdAt))
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.background)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(32.dp).clip(CircleShape).background(Tan.copy(alpha = 0.35f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    initials(review.studentName),
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    review.studentName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    formattedDate,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            RatingBar(review.rating)
+        }
+        Text(
+            review.comment,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
 private fun facilityTiles(a: Accommodation): List<Pair<ImageVector, String>> = buildList {
     if (a.hasWifi) add(Icons.Outlined.Wifi to "Wi-Fi")
     if (a.hasWater) add(Icons.Outlined.WaterDrop to "Water")
@@ -262,9 +386,9 @@ private fun RoundIcon(icon: ImageVector, description: String, onClick: () -> Uni
     ) { Icon(icon, description, tint = Ink) }
 }
 
-// Helper methods to execute Android implicit intents for phone calls and SMS messages
+@SuppressLint("UseKtx")
 private fun phoneUri(scheme: String, phone: String) =
-    Uri.parse("$scheme:" + phone.filter { it.isDigit() || it == '+' })
+    ("$scheme:" + phone.filter { it.isDigit() || it == '+' }).toUri()
 
 private fun dial(context: Context, phone: String) {
     launch(context, Intent(Intent.ACTION_DIAL, phoneUri("tel", phone)))
