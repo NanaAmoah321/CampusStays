@@ -1,5 +1,6 @@
 package com.campusstays.app.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -54,9 +55,11 @@ private fun NavHostController.switchTab(route: String) = navigate(route) {
 fun CampusStaysNavHost(vm: AppViewModel) {
     val nav = rememberNavController()
     val profile by vm.profile.collectAsStateWithLifecycle()
+    val compareList by vm.compareList.collectAsStateWithLifecycle()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     val showBar = TABS.any { it.route == currentRoute }
+    val showCompareBar = compareList.size in 2..3 && currentRoute != "compare"
 
     val isFirebaseAuthenticated = FirebaseAuth.getInstance().currentUser != null
 
@@ -74,19 +77,27 @@ fun CampusStaysNavHost(vm: AppViewModel) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (showBar) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    TABS.forEach { tab ->
-                        val selected = currentRoute == tab.route
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { nav.switchTab(tab.route.substringBefore("?")) },
-                            icon = { Icon(if (selected) tab.selectedIcon else tab.icon, tab.label) },
-                            label = { Text(tab.label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                            ),
-                        )
+            Column {
+                if (showCompareBar) {
+                    com.campusstays.app.ui.components.CompareFloatingBar(
+                        count = compareList.size,
+                        onClick = { nav.navigate("compare") }
+                    )
+                }
+                if (showBar) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                        TABS.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { nav.switchTab(tab.route.substringBefore("?")) },
+                                icon = { Icon(if (selected) tab.selectedIcon else tab.icon, tab.label) },
+                                label = { Text(tab.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -150,6 +161,15 @@ fun CampusStaysNavHost(vm: AppViewModel) {
             
             // Add New Accommodation Listing Route
             composable("add") { AddListingScreen(vm, onDone = { nav.popBackStack() }) }
+
+            // Accommodation Comparison Route
+            composable("compare") {
+                CompareScreen(
+                    vm = vm,
+                    onBack = { nav.popBackStack() },
+                    onOpenDetails = { id -> nav.navigate("details/$id") }
+                )
+            }
         }
     }
 }

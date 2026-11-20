@@ -29,6 +29,7 @@ fun SavedScreen(vm: AppViewModel, onOpen: (Long) -> Unit) {
     // Observe saved listings flow and student profile flow from AppViewModel
     val saved by vm.saved.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
+    val compareList by vm.compareList.collectAsStateWithLifecycle()
     
     // Remember selected housing category filter chip
     var category by rememberSaveable { mutableStateOf("All") }
@@ -60,7 +61,14 @@ fun SavedScreen(vm: AppViewModel, onOpen: (Long) -> Unit) {
         // Section 3: Saved Accommodation Rows
         items(visible, key = { it.id }) { a ->
             val score = vm.calculateMatchScore(a, profile)
-            ListingRow(a, matchScore = score, onClick = { onOpen(a.id) }, onToggleSave = { vm.toggleSaved(a) })
+            ListingRow(
+                a,
+                matchScore = score,
+                isCompared = a.id in compareList,
+                onClick = { onOpen(a.id) },
+                onToggleSave = { vm.toggleSaved(a) },
+                onToggleCompare = { vm.toggleCompare(a.id) }
+            )
         }
 
         // Section 4: Empty state helper note
