@@ -1,6 +1,7 @@
 package com.campusstays.app.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlin.math.roundToInt
 
 /**
  * Repository layer serving as the single source of truth for the application.
@@ -9,6 +10,8 @@ import kotlinx.coroutines.flow.Flow
 class Repository(db: AppDatabase) {
     private val accommodations = db.accommodationDao()
     private val profiles = db.profileDao()
+    // MODIFICATION/ADDITION: Added ReviewDao reference for review database operations
+    private val reviews = db.reviewDao()
     val cloudRepo = CloudRepository(db)
 
     /** Reactive stream of all accommodations in the database. */
@@ -25,6 +28,35 @@ class Repository(db: AppDatabase) {
 
     /** Returns a Flow for accommodations belonging to a specific university campus. */
     fun byCampus(campus: String): Flow<List<Accommodation>> = accommodations.observeByCampus(campus)
+
+    /**
+     * MODIFICATION/ADDITION: Observes customer reviews for a specific accommodation listing.
+     */
+    fun observeReviews(accommodationId: Long): Flow<List<Review>> =
+        reviews.observeReviewsForAccommodation(accommodationId)
+
+    /**
+     * MODIFICATION/ADDITION: Saves a new student review into Room DB and automatically
+     * recalculates and updates the accommodation's average rating score and total review count.
+     */
+    suspend fun addReview(review: Review): Long {
+        val newId = reviews.insertReview(review)
+
+        // Fetch all reviews for this accommodation to compute updated average rating and review count
+        val allReviews = reviews.getReviewsForAccommodation(review.accommodationId)
+        val newCount = allReviews.size
+        val avgRating = if (newCount > 0) {
+            val rawAvg = allReviews.map { it.rating }.average()
+            // Round to 1 decimal place (e.g., 4.67 -> 4.7)
+            (rawAvg * 10).roundToInt() / 10.0
+        } else {
+            5.0
+        }
+
+        // Update accommodation record in Room DB with new average rating & count
+        accommodations.updateRatingAndCount(review.accommodationId, avgRating, newCount)
+        return newId
+    }
 
     /** Retrieves the current min and max price bounds in the database. */
     suspend fun getPriceRange(): Pair<Int, Int> {
@@ -59,6 +91,8 @@ class Repository(db: AppDatabase) {
     suspend fun seedIfEmpty() {
         if (accommodations.count() == 0) accommodations.insertAll(SeedData.accommodations)
         if (profiles.get() == null) profiles.upsert(UserProfile())
+        // MODIFICATION/ADDITION: Seed sample reviews if table is empty
+        if (reviews.count() == 0) reviews.insertAll(SeedData.reviews)
         cloudRepo.seedCloudIfEmpty()
     }
 }
