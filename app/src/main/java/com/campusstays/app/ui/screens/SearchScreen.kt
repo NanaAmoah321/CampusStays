@@ -39,6 +39,7 @@ fun SearchScreen(vm: AppViewModel, onOpen: (Long) -> Unit, onFilters: () -> Unit
     val filters by vm.filters.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
+    val compareList by vm.compareList.collectAsStateWithLifecycle()
     
     // Focus Requester to automatically focus search input field when opened from search icon
     val focus = remember { FocusRequester() }
@@ -131,7 +132,14 @@ fun SearchScreen(vm: AppViewModel, onOpen: (Long) -> Unit, onFilters: () -> Unit
         ) {
             items(results, key = { it.id }) { a ->
                 val score = vm.calculateMatchScore(a, profile)
-                ListingRow(a, matchScore = score, onClick = { onOpen(a.id) }, onToggleSave = { vm.toggleSaved(a) })
+                ListingRow(
+                    a,
+                    matchScore = score,
+                    isCompared = a.id in compareList,
+                    onClick = { onOpen(a.id) },
+                    onToggleSave = { vm.toggleSaved(a) },
+                    onToggleCompare = { vm.toggleCompare(a.id) }
+                )
             }
             if (results.isEmpty()) item { EmptyNote("Nothing matches yet. Try clearing or widening your search filters.") }
         }

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.campusstays.app.data.Review
 
 /**
  * Enumeration of available housing facilities/amenities.
@@ -107,6 +108,25 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
     private val _filters = MutableStateFlow(Filters())
     val filters: StateFlow<Filters> = _filters.asStateFlow()
 
+    private val _compareList = MutableStateFlow<List<Long>>(emptyList())
+    /** List of accommodation IDs selected for side-by-side comparison (max 3 items). */
+    val compareList: StateFlow<List<Long>> = _compareList.asStateFlow()
+
+    /** Toggles accommodation selection for comparison. Enforces maximum of 3 selected items. */
+    fun toggleCompare(id: Long) {
+        val current = _compareList.value
+        if (id in current) {
+            _compareList.value = current - id
+        } else if (current.size < 3) {
+            _compareList.value = current + id
+        }
+    }
+
+    /** Clears all selected accommodations from comparison list. */
+    fun clearCompare() {
+        _compareList.value = emptyList()
+    }
+
     /**
      * Calculates a dynamic recommendation match score percentage (55% - 99%)
      * based on student profile preferences (campus, budget, walk distance, housing type).
@@ -191,6 +211,27 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
                 val app = this[APPLICATION_KEY] as CampusStaysApp
                 AppViewModel(app.repository)
             }
+        }
+    }
+    /**
+     * MODIFICATION/ADDITION: Observes student reviews Flow stream for a specified accommodation ID.
+     */
+    fun reviews(accommodationId: Long): Flow<List<Review>> =
+        repo.observeReviews(accommodationId)
+
+    /**
+     * MODIFICATION/ADDITION: Saves a new student review to Room DB and updates accommodation rating.
+     */
+    fun addReview(accommodationId: Long, studentName: String, rating: Double, comment: String) {
+        viewModelScope.launch {
+            val review = Review(
+                accommodationId = accommodationId,
+                studentName = studentName.trim().ifEmpty { "Student" },
+                rating = rating,
+                comment = comment.trim(),
+                createdAt = System.currentTimeMillis()
+            )
+            repo.addReview(review)
         }
     }
 }

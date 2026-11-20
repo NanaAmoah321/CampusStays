@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -20,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -192,20 +194,25 @@ fun Accommodation.tagText() = if (type == "Room") occupancy else "$type · $occu
 
 /**
  * Standard Accommodation Row Item Component.
- * Displays photo thumbnail, match badge, title, rating stars, location, price, and save button.
+ * Displays photo thumbnail, match badge, title, rating stars, location, price, save button, and optional Compare checkbox.
  */
 @Composable
 fun ListingRow(
     item: Accommodation,
     matchScore: Int? = null,
+    isCompared: Boolean = false,
     onClick: () -> Unit,
     onToggleSave: () -> Unit,
+    onToggleCompare: (() -> Unit)? = null,
 ) {
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(
+            if (isCompared) 2.dp else 1.dp,
+            if (isCompared) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -227,7 +234,153 @@ fun ListingRow(
                 Pill(item.tagText())
             }
             Spacer(Modifier.width(4.dp))
-            HeartButton(item.isSaved, onToggleSave, Modifier.align(Alignment.Top))
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.align(Alignment.Top)
+            ) {
+                HeartButton(item.isSaved, onToggleSave)
+                if (onToggleCompare != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onToggleCompare() }
+                            .padding(2.dp)
+                    ) {
+                        Checkbox(
+                            checked = isCompared,
+                            onCheckedChange = { onToggleCompare() },
+                            modifier = Modifier.scale(0.85f).size(20.dp)
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Text(
+                            "Compare",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Featured Card Component.
+ * Compact horizontal card representation for featured listings with optional Compare checkbox.
+ */
+@Composable
+fun FeaturedCard(
+    a: Accommodation,
+    isCompared: Boolean = false,
+    onClick: () -> Unit,
+    onToggleSave: () -> Unit,
+    onToggleCompare: (() -> Unit)? = null,
+) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(
+            if (isCompared) 2.dp else 1.dp,
+            if (isCompared) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+        ),
+        modifier = Modifier.width(220.dp),
+    ) {
+        Box {
+            HouseImage(a.imageColor, Modifier.fillMaxWidth().height(125.dp))
+            HeartButton(a.isSaved, onToggleSave, Modifier.align(Alignment.TopEnd).padding(10.dp), onImage = true)
+            if (onToggleCompare != null) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .clickable { onToggleCompare() }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Checkbox(
+                            checked = isCompared,
+                            onCheckedChange = { onToggleCompare() },
+                            modifier = Modifier.scale(0.8f).size(18.dp)
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Text(
+                            "Compare",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF3B3433)
+                        )
+                    }
+                }
+            }
+        }
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    a.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                RatingBar(a.rating)
+            }
+            LocationLine(a.walkText())
+            PriceLine(a.pricePerYear)
+        }
+    }
+}
+
+/**
+ * Floating bottom bar displayed when 2 or 3 accommodations are selected for comparison.
+ */
+@Composable
+fun CompareFloatingBar(
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        shadowElevation = 8.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "Compare ($count Selected)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Outlined.ArrowForward,
+                contentDescription = "Navigate to Compare screen",
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }

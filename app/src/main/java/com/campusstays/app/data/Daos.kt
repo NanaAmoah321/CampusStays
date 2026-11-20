@@ -41,6 +41,13 @@ interface AccommodationDao {
     @Query("UPDATE accommodations SET isSaved = :saved WHERE id = :id")
     suspend fun setSaved(id: Long, saved: Boolean)
 
+    /**
+     * MODIFICATION/ADDITION: Updates accommodation's average rating score and review count
+     * whenever a new student review is submitted.
+     */
+    @Query("UPDATE accommodations SET rating = :rating, reviewCount = :reviewCount WHERE id = :id")
+    suspend fun updateRatingAndCount(id: Long, rating: Double, reviewCount: Int)
+
     /** Clears all saved bookmarks in the database. */
     @Query("UPDATE accommodations SET isSaved = 0")
     suspend fun clearSaved()
@@ -85,4 +92,42 @@ interface ProfileDao {
     suspend fun clear()
 }
 
+/**
+ * MODIFICATION/ADDITION: Added ReviewDao for student reviews & feedback database queries.
+ * Provides Room database operations for inserting and observing reviews.
+ */
+@Dao
+interface ReviewDao {
 
+    /**
+     * MODIFICATION/ADDITION: Observes all customer reviews for a specific accommodation ID,
+     * ordered by creation timestamp (newest reviews first).
+     */
+    @Query("SELECT * FROM reviews WHERE accommodationId = :accommodationId ORDER BY createdAt DESC")
+    fun observeReviewsForAccommodation(accommodationId: Long): Flow<List<Review>>
+
+    /**
+     * MODIFICATION/ADDITION: Synchronously retrieves all reviews for an accommodation
+     * to recalculate the updated average rating score.
+     */
+    @Query("SELECT * FROM reviews WHERE accommodationId = :accommodationId")
+    suspend fun getReviewsForAccommodation(accommodationId: Long): List<Review>
+
+    /**
+     * MODIFICATION/ADDITION: Inserts a new student review record into Room DB and returns generated ID.
+     */
+    @Insert
+    suspend fun insertReview(review: Review): Long
+
+    /**
+     * MODIFICATION/ADDITION: Inserts a batch list of seed reviews into Room DB.
+     */
+    @Insert
+    suspend fun insertAll(reviews: List<Review>)
+
+    /**
+     * MODIFICATION/ADDITION: Counts total number of review entries in database.
+     */
+    @Query("SELECT COUNT(*) FROM reviews")
+    suspend fun count(): Int
+}
