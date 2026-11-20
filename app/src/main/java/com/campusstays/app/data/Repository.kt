@@ -1,5 +1,6 @@
 package com.campusstays.app.data
 
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.Flow
 import kotlin.math.roundToInt
 
@@ -78,11 +79,17 @@ class Repository(db: AppDatabase) {
     /** Deletes an accommodation listing from the database. */
     suspend fun delete(id: Long) = accommodations.delete(id)
 
+    /** Fetches the active student profile synchronously from Room DB. */
+    suspend fun getProfile(): UserProfile? = profiles.get()
+
     /** Persists updated student profile details to the database. */
     suspend fun saveProfile(profile: UserProfile) = profiles.upsert(profile)
 
-    /** Resets the saved bookmarks and clears the profile onboarding status. */
+    /** Resets the saved bookmarks, signs out of Firebase, and clears the profile onboarding status. */
     suspend fun logOut() {
+        try {
+            FirebaseAuth.getInstance().signOut()
+        } catch (_: Exception) {}
         accommodations.clearSaved()
         profiles.upsert(UserProfile(id = 1, isOnboarded = false))
     }
@@ -90,7 +97,7 @@ class Repository(db: AppDatabase) {
     /** Populates sample data into Room DB & Firebase Firestore on first application startup. */
     suspend fun seedIfEmpty() {
         if (accommodations.count() == 0) accommodations.insertAll(SeedData.accommodations)
-        if (profiles.get() == null) profiles.upsert(UserProfile())
+        if (profiles.get() == null) profiles.upsert(UserProfile(isOnboarded = false))
         // MODIFICATION/ADDITION: Seed sample reviews if table is empty
         if (reviews.count() == 0) reviews.insertAll(SeedData.reviews)
         cloudRepo.seedCloudIfEmpty()

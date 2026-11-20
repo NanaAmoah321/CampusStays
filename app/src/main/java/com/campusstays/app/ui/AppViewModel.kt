@@ -170,6 +170,14 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
         viewModelScope.launch { repo.saveProfile(change(profile.value)) }
     }
 
+    /** Fetches the active student profile synchronously from Room DB off the main thread. */
+    suspend fun getProfile(): UserProfile? = repo.getProfile()
+
+    /** Directly persists user profile to Room DB off the main thread. */
+    suspend fun saveProfile(userProfile: UserProfile) {
+        repo.saveProfile(userProfile)
+    }
+
     /** Adds a new accommodation listing to Room DB. */
     fun addListing(a: Accommodation) {
         viewModelScope.launch { repo.add(a) }

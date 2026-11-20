@@ -54,7 +54,7 @@ data class UserProfile(
     val maxWalkMinutes: Int = 15,                        // Maximum walking distance preference
     val newListingAlerts: Boolean = true,
     val darkMode: Boolean = false,
-    val isOnboarded: Boolean = true,                    // Flag indicating if profile setup is complete
+    val isOnboarded: Boolean = false,                    // Flag indicating if profile setup is complete
 )
 
 /**
