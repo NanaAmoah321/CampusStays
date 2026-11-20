@@ -174,6 +174,40 @@ object SeedData {
             isFeatured = true, imageColor = 0xFF9C8470,
         ),
     )
+    /**
+     * MODIFICATION/ADDITION: Pre-populated seed reviews for initial accommodations.
+     * Provides realistic customer feedback out-of-the-box on first startup.
+     */
+    val reviews = listOf(
+        Review(
+            accommodationId = 1,
+            studentName = "Kwame Mensah",
+            rating = 5.0,
+            comment = "Great location right near the campus main gate! High-speed Wi-Fi is very reliable for online lectures and research.",
+            createdAt = System.currentTimeMillis() - 86400000L * 3,
+        ),
+        Review(
+            accommodationId = 1,
+            studentName = "Abena Osei",
+            rating = 4.5,
+            comment = "Very clean compound and polite caretaker. Backup generator came in handy during recent power outages.",
+            createdAt = System.currentTimeMillis() - 86400000L * 10,
+        ),
+        Review(
+            accommodationId = 2,
+            studentName = "Kofi Annan",
+            rating = 5.0,
+            comment = "Spacious 2-bedroom apartment. Highly recommended for final year students who want a quiet study space.",
+            createdAt = System.currentTimeMillis() - 86400000L * 5,
+        ),
+        Review(
+            accommodationId = 4,
+            studentName = "Ama Serwaa",
+            rating = 5.0,
+            comment = "Executive rooms with excellent air conditioning and 24/7 security. Truly worth every cedi!",
+            createdAt = System.currentTimeMillis() - 86400000L * 7,
+        ),
+    )
 }
 
 
