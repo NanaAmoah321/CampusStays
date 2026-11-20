@@ -26,6 +26,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.campusstays.app.ui.screens.*
+import com.google.firebase.auth.FirebaseAuth
 
 /** Data model representing a bottom navigation tab item. */
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -60,8 +61,10 @@ fun CampusStaysNavHost(vm: AppViewModel) {
     val showBar = TABS.any { it.route == currentRoute }
     val showCompareBar = compareList.size in 2..3 && currentRoute != "compare"
 
-    // Onboarding Check: If student profile is not yet onboarded, launch setup wizard first
-    if (!profile.isOnboarded) {
+    val isFirebaseAuthenticated = FirebaseAuth.getInstance().currentUser != null
+
+    // Onboarding Check: If student profile is not yet onboarded or not authenticated via Firebase, launch setup wizard first
+    if (!profile.isOnboarded || !isFirebaseAuthenticated) {
         OnboardingScreen(vm = vm, onFinished = {
             nav.navigate("home") {
                 popUpTo(0)
