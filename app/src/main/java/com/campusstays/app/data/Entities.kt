@@ -33,9 +33,11 @@ data class Accommodation(
     val isSaved: Boolean = false,
     val isUserAdded: Boolean = false,
     val imageColor: Long,        // ARGB colour value for vector placeholder illustration
+    val imageRes: Int = 0,       // Drawable resource ID for real hostel photo (e.g. R.drawable.hostel_akuafo)
     val photoCount: Int = 8,
     val createdAt: Long = System.currentTimeMillis(),
 )
+
 
 /**
  * Entity representing the active student user profile and housing preferences.

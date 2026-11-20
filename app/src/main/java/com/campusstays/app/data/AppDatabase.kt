@@ -13,9 +13,10 @@ import androidx.room.RoomDatabase
  */
 @Database(
     entities = [Accommodation::class, UserProfile::class, Review::class],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
+
 abstract class AppDatabase : RoomDatabase() {
 
     /** Data Access Object for accommodations table queries. */
