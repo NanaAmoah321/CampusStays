@@ -125,6 +125,15 @@ fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Uni
             SettingRow(Icons.Outlined.DarkMode, "Dark mode") {
                 Switch(profile.darkMode, { on -> vm.updateProfile { it.copy(darkMode = on) } })
             }
+            DividerLine()
+            // Account Log Out Action
+            SettingRow(
+                Icons.AutoMirrored.Outlined.Logout,
+                "Log Out",
+                Modifier.clickable { confirmLogout = true }
+            ) {
+                Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
 
         // Section 3: Landlord / Lister Shortcut Card
@@ -135,7 +144,7 @@ fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Uni
         }
 
         Spacer(Modifier.height(8.dp))
-        // Section 4: Log Out / Reset Profile Button
+        // Section 4: Log Out Button
         OutlinedButton(
             onClick = { confirmLogout = true },
             shape = RoundedCornerShape(14.dp),
@@ -143,7 +152,9 @@ fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Uni
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {
-            Icon(Icons.AutoMirrored.Outlined.Logout, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Log out / Reset Profile")
+            Icon(Icons.AutoMirrored.Outlined.Logout, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Log Out", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
     }
 
@@ -156,10 +167,23 @@ fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Uni
     if (confirmLogout) {
         AlertDialog(
             onDismissRequest = { confirmLogout = false },
-            title = { Text("Log out / Reset?") },
-            text = { Text("Your profile will be reset and you will be able to set up a new profile or sign in.") },
-            confirmButton = { TextButton(onClick = { vm.logOut(); confirmLogout = false }) { Text("Log out") } },
-            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancel") } },
+            title = { Text("Log Out?") },
+            text = { Text("Are you sure you want to log out of Campus Stays? You will be signed out of your account and returned to the Sign In screen.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmLogout = false
+                        vm.logOut()
+                    }
+                ) {
+                    Text("Log Out", color = Danger, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLogout = false }) {
+                    Text("Cancel")
+                }
+            },
         )
     }
 }
