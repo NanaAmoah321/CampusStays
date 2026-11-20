@@ -108,6 +108,25 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
     private val _filters = MutableStateFlow(Filters())
     val filters: StateFlow<Filters> = _filters.asStateFlow()
 
+    private val _compareList = MutableStateFlow<List<Long>>(emptyList())
+    /** List of accommodation IDs selected for side-by-side comparison (max 3 items). */
+    val compareList: StateFlow<List<Long>> = _compareList.asStateFlow()
+
+    /** Toggles accommodation selection for comparison. Enforces maximum of 3 selected items. */
+    fun toggleCompare(id: Long) {
+        val current = _compareList.value
+        if (id in current) {
+            _compareList.value = current - id
+        } else if (current.size < 3) {
+            _compareList.value = current + id
+        }
+    }
+
+    /** Clears all selected accommodations from comparison list. */
+    fun clearCompare() {
+        _compareList.value = emptyList()
+    }
+
     /**
      * Calculates a dynamic recommendation match score percentage (55% - 99%)
      * based on student profile preferences (campus, budget, walk distance, housing type).
