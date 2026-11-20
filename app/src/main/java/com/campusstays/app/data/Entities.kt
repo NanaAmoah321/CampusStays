@@ -57,4 +57,16 @@ data class UserProfile(
     val isOnboarded: Boolean = true,                    // Flag indicating if profile setup is complete
 )
 
-
+/**
+ * MODIFICATION/ADDITION: Added Review Room entity representing customer reviews and feedback.
+ * Persisted in the "reviews" table in Room SQLite DB.
+ */
+@Entity(tableName = "reviews")
+data class Review(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0, // Unique auto-generated primary key
+    val accommodationId: Long,                        // Foreign key referencing target Accommodation.id
+    val studentName: String,                          // Name of student writing the review
+    val rating: Double,                               // Star rating score (1.0 to 5.0)
+    val comment: String,                              // Written review comment / feedback
+    val createdAt: Long = System.currentTimeMillis(), // Timestamp of review submission
+)

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.campusstays.app.data.Review
 
 /**
  * Enumeration of available housing facilities/amenities.
@@ -191,6 +192,27 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
                 val app = this[APPLICATION_KEY] as CampusStaysApp
                 AppViewModel(app.repository)
             }
+        }
+    }
+    /**
+     * MODIFICATION/ADDITION: Observes student reviews Flow stream for a specified accommodation ID.
+     */
+    fun reviews(accommodationId: Long): Flow<List<Review>> =
+        repo.observeReviews(accommodationId)
+
+    /**
+     * MODIFICATION/ADDITION: Saves a new student review to Room DB and updates accommodation rating.
+     */
+    fun addReview(accommodationId: Long, studentName: String, rating: Double, comment: String) {
+        viewModelScope.launch {
+            val review = Review(
+                accommodationId = accommodationId,
+                studentName = studentName.trim().ifEmpty { "Student" },
+                rating = rating,
+                comment = comment.trim(),
+                createdAt = System.currentTimeMillis()
+            )
+            repo.addReview(review)
         }
     }
 }

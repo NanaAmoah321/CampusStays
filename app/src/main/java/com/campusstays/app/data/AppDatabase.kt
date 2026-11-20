@@ -7,11 +7,13 @@ import androidx.room.RoomDatabase
 
 /**
  * Main Room Database configuration for Campus Stays.
- * Stores accommodation listings and persistent student profile settings locally in SQLite ("campus_stays.db").
+ * Stores accommodation listings, student profile, and student reviews locally in SQLite ("campus_stays.db").
+ *
+ * MODIFICATION/ADDITION: Added Review::class entity and incremented database version to 3.
  */
 @Database(
-    entities = [Accommodation::class, UserProfile::class],
-    version = 2,
+    entities = [Accommodation::class, UserProfile::class, Review::class],
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -21,6 +23,11 @@ abstract class AppDatabase : RoomDatabase() {
 
     /** Data Access Object for user profile table queries. */
     abstract fun profileDao(): ProfileDao
+
+    /**
+     * MODIFICATION/ADDITION: Abstract getter for ReviewDao to access review queries.
+     */
+    abstract fun reviewDao(): ReviewDao
 
     companion object {
         @Volatile
@@ -36,10 +43,8 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "campus_stays.db",
                 )
-                .fallbackToDestructiveMigration()
-                .build().also { instance = it }
+                    .fallbackToDestructiveMigration()
+                    .build().also { instance = it }
             }
     }
 }
-
-
