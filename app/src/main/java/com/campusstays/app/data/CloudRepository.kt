@@ -22,8 +22,8 @@ class CloudRepository(private val db: AppDatabase) {
      */
     suspend fun publishToCloud(item: Accommodation): String? {
         return try {
-            val docRef = accommodationsCollection.document()
-            val cloudItem = item.copy(id = System.currentTimeMillis())
+            val docRef = accommodationsCollection.document(item.id.toString())
+            val cloudItem = item
             
             val dataMap = hashMapOf(
                 "id" to cloudItem.id,
@@ -50,6 +50,7 @@ class CloudRepository(private val db: AppDatabase) {
                 "imageColor" to cloudItem.imageColor,
                 "photoCount" to cloudItem.photoCount,
                 "createdAt" to cloudItem.createdAt,
+                "isUserAdded" to cloudItem.isUserAdded,
             )
 
             docRef.set(dataMap).await()
@@ -64,7 +65,7 @@ class CloudRepository(private val db: AppDatabase) {
     /**
      * Listens to real-time changes in Firebase Firestore and updates local Room database cache.
      */
-    fun observeCloudAccommodations(): Flow<List<Accommodation>> = callbackFlow {
+    fun observeCloudAccommodations(): Flow<Pair<List<Accommodation>, Boolean>> = callbackFlow {
         val listener = accommodationsCollection.addSnapshotListener { snapshot, error ->
             if (error != null) {
                 Log.e("CloudRepository", "Firestore snapshot listener error", error)
@@ -100,17 +101,29 @@ class CloudRepository(private val db: AppDatabase) {
                             imageColor = doc.getLong("imageColor") ?: 0xFFA67C5B,
                             photoCount = (doc.getLong("photoCount") ?: 8L).toInt(),
                             createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
+                            isUserAdded = doc.getBoolean("isUserAdded") ?: false,
                         )
                     } catch (e: Exception) {
                         Log.e("CloudRepository", "Error parsing Firestore document", e)
                         null
                     }
                 }
-                trySend(cloudListings)
+                trySend(cloudListings to !snapshot.metadata.isFromCache)
             }
         }
 
         awaitClose { listener.remove() }
+    }
+
+    suspend fun deleteFromCloud(id: Long): Boolean = try {
+        // Handle both deterministic documents and legacy random document IDs.
+        val matches = accommodationsCollection.whereEqualTo("id", id).get().await()
+        for (doc in matches.documents) doc.reference.delete().await()
+        accommodationsCollection.document(id.toString()).delete().await()
+        true
+    } catch (e: Exception) {
+        Log.e("CloudRepository", "Failed to delete cloud listing $id", e)
+        false
     }
 
     /**
