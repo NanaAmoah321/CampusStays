@@ -1,5 +1,6 @@
 package com.campusstays.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -36,6 +37,8 @@ data class Accommodation(
     val imageRes: Int = 0,       // Drawable resource ID for real hostel photo (e.g. R.drawable.hostel_akuafo)
     val photoCount: Int = 8,
     val createdAt: Long = System.currentTimeMillis(),
+    // 0 = local/legacy, 1 = upload pending, 2 = cloud synced, 3 = delete pending
+    @ColumnInfo(defaultValue = "0") val syncState: Int = 0,
 )
 
 

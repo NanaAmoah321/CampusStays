@@ -60,6 +60,18 @@ interface AccommodationDao {
     @Insert
     suspend fun insertAll(list: List<Accommodation>)
 
+    @Upsert
+    suspend fun upsert(accommodation: Accommodation)
+
+    @Query("SELECT * FROM accommodations WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): Accommodation?
+
+    @Query("SELECT * FROM accommodations WHERE syncState IN (1, 3)")
+    suspend fun getPending(): List<Accommodation>
+
+    @Query("SELECT id FROM accommodations WHERE syncState = 2")
+    suspend fun getSyncedIds(): List<Long>
+
     /** Deletes an accommodation listing by its ID. */
     @Query("DELETE FROM accommodations WHERE id = :id")
     suspend fun delete(id: Long)
