@@ -15,6 +15,15 @@ class Repository(db: AppDatabase) {
     private val reviews = db.reviewDao()
     val cloudRepo = CloudRepository(db)
 
+    // Roommate Finder: preferences database access
+    private val roommates = db.roommateDao()
+
+    /** Reactive stream of the student's roommate preferences. */
+    val roommatePreference: Flow<RoommatePreference?> = roommates.observe()
+
+    /** Saves the student's roommate preferences. */
+    suspend fun saveRoommatePreference(preference: RoommatePreference) = roommates.upsert(preference)
+
     /** Reactive stream of all accommodations in the database. */
     val all: Flow<List<Accommodation>> = accommodations.observeAll()
 

@@ -12,8 +12,8 @@ import androidx.room.RoomDatabase
  * MODIFICATION/ADDITION: Added Review::class entity and incremented database version to 3.
  */
 @Database(
-    entities = [Accommodation::class, UserProfile::class, Review::class],
-    version = 4,
+    entities = [Accommodation::class, UserProfile::class, Review::class, RoommatePreference::class],
+    version = 5,
     exportSchema = false,
 )
 
@@ -29,6 +29,7 @@ abstract class AppDatabase : RoomDatabase() {
      * MODIFICATION/ADDITION: Abstract getter for ReviewDao to access review queries.
      */
     abstract fun reviewDao(): ReviewDao
+    abstract fun roommateDao(): RoommateDao
 
     companion object {
         @Volatile

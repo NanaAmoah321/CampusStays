@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import com.campusstays.app.data.Review
+import com.campusstays.app.data.RoommatePreference
 
 /**
  * Enumeration of available housing facilities/amenities.
@@ -104,6 +105,16 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
     val profile: StateFlow<UserProfile> =
         repo.profile.map { it ?: UserProfile() }
             .stateIn(viewModelScope, SharingStarted.Eagerly, UserProfile())
+    
+    /** Roommate Finder preferences. */
+    val roommatePreference: StateFlow<RoommatePreference> =
+        repo.roommatePreference.map { it ?: RoommatePreference() }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, RoommatePreference())
+
+    /** Updates and saves roommate preferences. */
+    fun updateRoommatePreference(change: (RoommatePreference) -> RoommatePreference) {
+        viewModelScope.launch { repo.saveRoommatePreference(change(roommatePreference.value)) }
+    }
 
     private val _filters = MutableStateFlow(Filters())
     val filters: StateFlow<Filters> = _filters.asStateFlow()
