@@ -38,6 +38,9 @@ interface AccommodationDao {
     suspend fun getMaxPrice(): Int?
 
     /** Updates the bookmark/saved status for a specific accommodation. */
+    @Query("UPDATE accommodations SET imageRes = :imageRes WHERE name = :name AND isUserAdded = 0 AND imageRes != :imageRes")
+    suspend fun updateSeedImage(name: String, imageRes: Int)
+
     @Query("UPDATE accommodations SET isSaved = :saved WHERE id = :id")
     suspend fun setSaved(id: Long, saved: Boolean)
 

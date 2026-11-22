@@ -28,9 +28,8 @@ class CampusStaysApp : Application() {
 
         // Pre-populate sample listings if database is empty on first launch
         appScope.launch {
-            repository.seedIfEmpty()
-            repository.syncFromCloud()
+            runCatching { repository.seedIfEmpty() }
+            runCatching { repository.syncFromCloud() }
         }
     }
 }
-

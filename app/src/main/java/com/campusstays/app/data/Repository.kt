@@ -160,6 +160,8 @@ class Repository(db: AppDatabase) {
     /** Populates sample data into Room DB & Firebase Firestore on first application startup. */
     suspend fun seedIfEmpty() {
         if (accommodations.count() == 0) accommodations.insertAll(SeedData.accommodations)
+        // Refresh built-in photo mappings on existing installs without touching student listings.
+        SeedData.accommodations.forEach { accommodations.updateSeedImage(it.name, it.imageRes) }
         if (profiles.get() == null) profiles.upsert(UserProfile(isOnboarded = false))
         // MODIFICATION/ADDITION: Seed sample reviews if table is empty
         if (reviews.count() == 0) reviews.insertAll(SeedData.reviews)

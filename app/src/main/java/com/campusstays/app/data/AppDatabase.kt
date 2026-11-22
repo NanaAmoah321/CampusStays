@@ -48,6 +48,22 @@ abstract class AppDatabase : RoomDatabase() {
         /** Roommate Finder: creates the roommate_preferences table. */
         private val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
+                // Some existing version-5 databases were created without syncState.
+                // Repair those databases without resetting accommodations or profiles.
+                val hasSyncState = db.query("PRAGMA table_info(`accommodations`)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndexOrThrow("name")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (cursor.getString(nameIndex) == "syncState") {
+                            found = true
+                            break
+                        }
+                    }
+                    found
+                }
+                if (!hasSyncState) {
+                    db.execSQL("ALTER TABLE accommodations ADD COLUMN syncState INTEGER NOT NULL DEFAULT 0")
+                }
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS `roommate_preferences` (" +
                         "`id` INTEGER NOT NULL, " +
@@ -77,7 +93,6 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "campus_stays.db",
                 )
-                    // Preserve existing records; unknown versions fail safely.
                     .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
                     .build().also { instance = it }
             }
