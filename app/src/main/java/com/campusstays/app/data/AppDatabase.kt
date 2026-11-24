@@ -39,6 +39,13 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun roommateDao(): RoommateDao
 
     companion object {
+        /** Preserve version-3 listings while adding the photo resource column introduced in v4. */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accommodations ADD COLUMN imageRes INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         private val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE accommodations ADD COLUMN syncState INTEGER NOT NULL DEFAULT 0")
@@ -93,7 +100,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "campus_stays.db",
                 )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build().also { instance = it }
             }
     }
