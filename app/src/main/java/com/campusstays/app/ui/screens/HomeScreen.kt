@@ -24,12 +24,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.campusstays.app.data.Accommodation
 import com.campusstays.app.data.UNIVERSITIES
@@ -59,7 +57,6 @@ fun HomeScreen(
     val all by vm.all.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val recommendedList by vm.recommended.collectAsStateWithLifecycle()
-    val compareList by vm.compareList.collectAsStateWithLifecycle()
     
     // Remember current selected category chip state across recompositions
     var category by rememberSaveable { mutableStateOf("All") }
@@ -162,14 +159,7 @@ fun HomeScreen(
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(recommendedForUser, key = { it.first.id }) { (a, matchScore) ->
-                        RecommendedCard(
-                            a,
-                            matchScore,
-                            isCompared = a.id in compareList,
-                            onClick = { onOpen(a.id) },
-                            onToggleSave = { vm.toggleSaved(a) },
-                            onToggleCompare = { vm.toggleCompare(a.id) }
-                        )
+                        RecommendedCard(a, matchScore, onClick = { onOpen(a.id) }, onToggleSave = { vm.toggleSaved(a) })
                     }
                 }
             }
@@ -183,13 +173,7 @@ fun HomeScreen(
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(featured, key = { it.id }) { a ->
-                        FeaturedCard(
-                            a,
-                            isCompared = a.id in compareList,
-                            onClick = { onOpen(a.id) },
-                            onToggleSave = { vm.toggleSaved(a) },
-                            onToggleCompare = { vm.toggleCompare(a.id) }
-                        )
+                        FeaturedCard(a, onClick = { onOpen(a.id) }, onToggleSave = { vm.toggleSaved(a) })
                     }
                 }
             }
@@ -199,14 +183,7 @@ fun HomeScreen(
         item { Text("All Places Near Campus", style = MaterialTheme.typography.titleMedium) }
         items(visible, key = { it.id }) { a ->
             val score = vm.calculateMatchScore(a, profile)
-            ListingRow(
-                a,
-                matchScore = score,
-                isCompared = a.id in compareList,
-                onClick = { onOpen(a.id) },
-                onToggleSave = { vm.toggleSaved(a) },
-                onToggleCompare = { vm.toggleCompare(a.id) }
-            )
+            ListingRow(a, matchScore = score, onClick = { onOpen(a.id) }, onToggleSave = { vm.toggleSaved(a) })
         }
 
         // Section 7: Empty state handler
@@ -246,64 +223,54 @@ fun SearchBox(onClick: () -> Unit, onFilter: () -> Unit) {
 
 /**
  * Recommended Card Component.
- * Renders an accommodation card displaying a match percentage score badge (e.g. "96% Match") and optional Compare checkbox.
+ * Renders an accommodation card displaying a match percentage score badge (e.g. "96% Match").
  */
 @Composable
-private fun RecommendedCard(
-    a: Accommodation,
-    matchScore: Int,
-    isCompared: Boolean = false,
-    onClick: () -> Unit,
-    onToggleSave: () -> Unit,
-    onToggleCompare: (() -> Unit)? = null,
-) {
+private fun RecommendedCard(a: Accommodation, matchScore: Int, onClick: () -> Unit, onToggleSave: () -> Unit) {
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(
-            if (isCompared) 2.dp else 1.dp,
-            if (isCompared) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.width(250.dp),
     ) {
         Box {
-            HouseImage(a.imageColor, Modifier.fillMaxWidth().height(135.dp))
+            HouseImage(a.imageColor, Modifier.fillMaxWidth().height(135.dp), imageRes = a.imageRes, type = a.type)
             MatchBadge(matchScore, Modifier.align(Alignment.TopStart).padding(10.dp))
             HeartButton(a.isSaved, onToggleSave, Modifier.align(Alignment.TopEnd).padding(10.dp), onImage = true)
-            if (onToggleCompare != null) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(8.dp)
-                        .clickable { onToggleCompare() }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Checkbox(
-                            checked = isCompared,
-                            onCheckedChange = { onToggleCompare() },
-                            modifier = Modifier.scale(0.8f).size(18.dp)
-                        )
-                        Spacer(Modifier.width(2.dp))
-                        Text(
-                            "Compare",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            fontWeight = FontWeight.SemiBold,
-                            color = androidx.compose.ui.graphics.Color(0xFF3B3433)
-                        )
-                    }
-                }
-            }
         }
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(a.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 RatingBar(a.rating, reviewCount = a.reviewCount)
+            }
+            LocationLine(a.walkText())
+            PriceLine(a.pricePerYear)
+        }
+    }
+}
+
+/**
+ * Featured Card Component.
+ * Compact horizontal card representation for featured listings.
+ */
+@Composable
+private fun FeaturedCard(a: Accommodation, onClick: () -> Unit, onToggleSave: () -> Unit) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.width(220.dp),
+    ) {
+        Box {
+            HouseImage(a.imageColor, Modifier.fillMaxWidth().height(125.dp), imageRes = a.imageRes, type = a.type)
+            HeartButton(a.isSaved, onToggleSave, Modifier.align(Alignment.TopEnd).padding(10.dp), onImage = true)
+        }
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(a.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                RatingBar(a.rating)
             }
             LocationLine(a.walkText())
             PriceLine(a.pricePerYear)

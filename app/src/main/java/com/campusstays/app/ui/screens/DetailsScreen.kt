@@ -53,6 +53,16 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
     var photoIndex by remember { mutableIntStateOf(1) }
+    val photoLabels = listOf(
+        "Front Exterior & Entrance",
+        "Student Room & Study Desk",
+        "Private / Shared Bathroom",
+        "Kitchen & Cooking Area",
+        "Compound & Security Gate",
+        "Study Lounge & Common Room",
+        "Balcony & View",
+        "Laundry Area"
+    )
 
     val matchScore = vm.calculateMatchScore(a, profile)
 
@@ -63,11 +73,15 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
             Box(Modifier.fillMaxWidth().height(300.dp)) {
                 HouseImage(
                     color = a.imageColor + (photoIndex * 100000L),
+                    imageRes = a.imageRes,
+                    type = a.type,
+                    sceneIndex = photoIndex,
                     modifier = Modifier.fillMaxSize().clickable {
                         photoIndex = if (photoIndex < a.photoCount) photoIndex + 1 else 1
                     },
                     houseScale = 0.7f
                 )
+
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     RoundIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
                     Spacer(Modifier.weight(1f))
@@ -90,15 +104,17 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
                     HeartButton(a.isSaved, { vm.toggleSaved(a) }, size = 40.dp, onImage = true)
                 }
 
+                val currentLabel = photoLabels.getOrElse(photoIndex - 1) { "Photo $photoIndex" }
                 Text(
-                    "$photoIndex / ${a.photoCount} (Tap to change)",
+                    "📷 $photoIndex / ${a.photoCount}: $currentLabel (Tap to view next)",
                     color = Color.White,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-                        .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.65f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
+
 
             // Section 2: Housing Details Body
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -168,6 +184,11 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
                             Text("Property Caretaker · ${a.caretakerPhone}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                }
+                
+                // Roommate Finder (only for shared rooms like "2 in a room")
+                if (a.sharedRoomSize() != null) {
+                    RoommateFinderCard(vm, listing = a)
                 }
 
                 // MODIFICATION/ADDITION: Student Reviews & Feedback Section

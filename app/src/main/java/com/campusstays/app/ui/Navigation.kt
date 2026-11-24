@@ -25,7 +25,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.campusstays.app.ui.components.CompareFloatingBar
 import com.campusstays.app.ui.screens.*
+import com.google.firebase.auth.FirebaseAuth
 
 /** Data model representing a bottom navigation tab item. */
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -60,15 +62,8 @@ fun CampusStaysNavHost(vm: AppViewModel) {
     val showBar = TABS.any { it.route == currentRoute }
     val showCompareBar = compareList.size in 2..3 && currentRoute != "compare"
 
-    // Onboarding Check: If student profile is not yet onboarded, launch setup wizard first
-    if (!profile.isOnboarded) {
-        OnboardingScreen(vm = vm, onFinished = {
-            nav.navigate("home") {
-                popUpTo(0)
-            }
-        })
-        return
-    }
+    val isFirebaseAuthenticated = FirebaseAuth.getInstance().currentUser != null
+    val startDest = if (!profile.isOnboarded && !isFirebaseAuthenticated) "onboarding" else "home"
 
     // Main Scaffold with Bottom Navigation Bar
     Scaffold(
@@ -76,7 +71,7 @@ fun CampusStaysNavHost(vm: AppViewModel) {
         bottomBar = {
             Column {
                 if (showCompareBar) {
-                    com.campusstays.app.ui.components.CompareFloatingBar(
+                    CompareFloatingBar(
                         count = compareList.size,
                         onClick = { nav.navigate("compare") }
                     )
@@ -101,10 +96,17 @@ fun CampusStaysNavHost(vm: AppViewModel) {
         },
     ) { padding ->
         // Navigation Graph Destinations
-        NavHost(nav, startDestination = "home", modifier = Modifier.padding(padding)) {
+        NavHost(nav, startDestination = startDest, modifier = Modifier.padding(padding)) {
             // Onboarding Setup Route
             composable("onboarding") {
-                OnboardingScreen(vm = vm, onFinished = { nav.switchTab("home") })
+                OnboardingScreen(
+                    vm = vm,
+                    onFinished = {
+                        nav.navigate("home") {
+                            popUpTo("onboarding") { inclusive = true }
+                        }
+                    }
+                )
             }
             
             // Home Dashboard Route

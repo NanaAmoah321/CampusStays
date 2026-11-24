@@ -38,6 +38,9 @@ interface AccommodationDao {
     suspend fun getMaxPrice(): Int?
 
     /** Updates the bookmark/saved status for a specific accommodation. */
+    @Query("UPDATE accommodations SET imageRes = :imageRes WHERE name = :name AND isUserAdded = 0 AND imageRes != :imageRes")
+    suspend fun updateSeedImage(name: String, imageRes: Int)
+
     @Query("UPDATE accommodations SET isSaved = :saved WHERE id = :id")
     suspend fun setSaved(id: Long, saved: Boolean)
 
@@ -59,6 +62,18 @@ interface AccommodationDao {
     /** Inserts a batch list of accommodations (used for seeding). */
     @Insert
     suspend fun insertAll(list: List<Accommodation>)
+
+    @Upsert
+    suspend fun upsert(accommodation: Accommodation)
+
+    @Query("SELECT * FROM accommodations WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): Accommodation?
+
+    @Query("SELECT * FROM accommodations WHERE syncState IN (1, 3)")
+    suspend fun getPending(): List<Accommodation>
+
+    @Query("SELECT id FROM accommodations WHERE syncState = 2")
+    suspend fun getSyncedIds(): List<Long>
 
     /** Deletes an accommodation listing by its ID. */
     @Query("DELETE FROM accommodations WHERE id = :id")

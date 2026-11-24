@@ -2,8 +2,10 @@ package com.campusstays.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -28,12 +30,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.campusstays.app.R
 import com.campusstays.app.data.Accommodation
 import com.campusstays.app.ui.theme.Tan
 import java.text.NumberFormat
@@ -49,38 +54,133 @@ fun initials(name: String): String =
         .take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
 
 /**
- * Custom Canvas-drawn vector house illustration component.
- * Renders a stylized gradient background with house, roof, and door paths.
+ * Custom photo renderer component.
+ * Renders real drawable photo resources when available, or falls back to a Canvas-drawn vector illustration.
  */
 @Composable
-fun HouseImage(color: Long, modifier: Modifier = Modifier, houseScale: Float = 0.62f) {
-    val base = Color(color)
-    Box(
-        modifier.background(Brush.verticalGradient(listOf(lerp(base, Color.White, 0.18f), base)))
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val houseW = minOf(w, h * 1.3f) * houseScale
-            val cx = w / 2f
-            val bottom = h
-            val wallTop = bottom - houseW * 0.55f
-            val roofTop = bottom - houseW * 0.92f
-            val house = Path().apply {
-                moveTo(cx - houseW / 2f, bottom)
-                lineTo(cx - houseW / 2f, wallTop)
-                lineTo(cx, roofTop)
-                lineTo(cx + houseW / 2f, wallTop)
-                lineTo(cx + houseW / 2f, bottom)
-                close()
+fun HouseImage(
+    color: Long,
+    modifier: Modifier = Modifier,
+    imageRes: Int = 0,
+    type: String = "Hostel",
+    sceneIndex: Int = 1,
+    houseScale: Float = 0.62f,
+) {
+    // Room stores resource IDs as integers, which can change between APK builds.
+    // Only accept the known hostel photo drawables; never send an arbitrary stale ID
+    // (such as a Google Sign-In nine-patch) to painterResource.
+    val knownHostelPhotos = setOf(
+        R.drawable.pentagon_hostels, R.drawable.tf_hostel,
+        R.drawable.evandy_hostels_legon, R.drawable.bani_hall_hostel,
+        R.drawable.gaza_hostel, R.drawable.evandy_hostel_knust,
+        R.drawable.standard_hostel_kotei, R.drawable.valco_hall_hostel,
+        R.drawable.ashesi_residence, R.drawable.dufie_hostel,
+        R.drawable.upsa_hostel, R.drawable.korle_bu_hostel,
+        R.drawable.bb_hostel
+    )
+    if (imageRes in knownHostelPhotos) {
+        // Render real drawable image photo
+        Image(
+            painter = painterResource(id = imageRes),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+    } else {
+        // Fallback to Canvas vector illustration
+        val base = Color(color)
+        val accent = lerp(base, Color.White, 0.35f)
+
+        Box(
+            modifier.background(
+                Brush.verticalGradient(
+                    listOf(
+                        lerp(base, Color.White, 0.22f),
+                        base,
+                        lerp(base, Color.Black, 0.2f)
+                    )
+                )
+            )
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val houseW = minOf(w, h * 1.3f) * houseScale
+                val cx = w / 2f
+                val bottom = h * 0.95f
+
+                when {
+                    type.equals("Apartment", ignoreCase = true) -> {
+                        val wallTop = bottom - houseW * 0.75f
+                        val buildingPath = Path().apply {
+                            moveTo(cx - houseW / 2f, bottom)
+                            lineTo(cx - houseW / 2f, wallTop)
+                            lineTo(cx + houseW / 2f, wallTop)
+                            lineTo(cx + houseW / 2f, bottom)
+                            close()
+                        }
+                        drawPath(buildingPath, Color.White.copy(alpha = 0.45f))
+
+                        val winW = houseW * 0.25f
+                        val winH = houseW * 0.18f
+                        drawRect(accent, topLeft = Offset(cx - houseW * 0.38f, wallTop + houseW * 0.1f), size = Size(winW, winH))
+                        drawRect(accent, topLeft = Offset(cx + houseW * 0.12f, wallTop + houseW * 0.1f), size = Size(winW, winH))
+                        drawRect(Color.White.copy(alpha = 0.6f), topLeft = Offset(cx - houseW * 0.42f, wallTop + houseW * 0.4f), size = Size(houseW * 0.84f, houseW * 0.06f))
+                    }
+
+                    type.equals("Room", ignoreCase = true) -> {
+                        val wallTop = bottom - houseW * 0.5f
+                        val roofTop = bottom - houseW * 0.82f
+                        val house = Path().apply {
+                            moveTo(cx - houseW * 0.45f, bottom)
+                            lineTo(cx - houseW * 0.45f, wallTop)
+                            lineTo(cx + houseW * 0.1f, roofTop)
+                            lineTo(cx + houseW * 0.45f, wallTop)
+                            lineTo(cx + houseW * 0.45f, bottom)
+                            close()
+                        }
+                        drawPath(house, Color.White.copy(alpha = 0.5f))
+                        val doorW = houseW * 0.22f
+                        val doorH = houseW * 0.35f
+                        drawRect(base, topLeft = Offset(cx - doorW / 2f, bottom - doorH), size = Size(doorW, doorH))
+                    }
+
+                    type.equals("Studio", ignoreCase = true) -> {
+                        val wallTop = bottom - houseW * 0.6f
+                        drawRect(Color.White.copy(alpha = 0.5f), topLeft = Offset(cx - houseW / 2f, wallTop), size = Size(houseW, bottom - wallTop))
+                        val winW = houseW * 0.55f
+                        val winH = houseW * 0.3f
+                        drawRect(accent, topLeft = Offset(cx - winW / 2f, wallTop + houseW * 0.12f), size = Size(winW, winH))
+                    }
+
+                    else -> {
+                        val wallTop = bottom - houseW * 0.55f
+                        val roofTop = bottom - houseW * 0.92f
+                        val house = Path().apply {
+                            moveTo(cx - houseW / 2f, bottom)
+                            lineTo(cx - houseW / 2f, wallTop)
+                            lineTo(cx, roofTop)
+                            lineTo(cx + houseW / 2f, wallTop)
+                            lineTo(cx + houseW / 2f, bottom)
+                            close()
+                        }
+                        drawPath(house, Color.White.copy(alpha = 0.5f))
+
+                        val winSize = houseW * 0.16f
+                        drawRect(accent, topLeft = Offset(cx - houseW * 0.32f, wallTop + houseW * 0.1f), size = Size(winSize, winSize))
+                        drawRect(accent, topLeft = Offset(cx + houseW * 0.16f, wallTop + houseW * 0.1f), size = Size(winSize, winSize))
+
+                        val doorW = houseW * 0.24f
+                        val doorH = houseW * 0.32f
+                        drawRect(base, topLeft = Offset(cx - doorW / 2f, bottom - doorH), size = Size(doorW, doorH))
+                    }
+                }
             }
-            drawPath(house, Color.White.copy(alpha = 0.5f))
-            val doorW = houseW * 0.26f
-            val doorH = houseW * 0.33f
-            drawRect(base, topLeft = Offset(cx - doorW / 2f, bottom - doorH), size = Size(doorW, doorH))
         }
     }
 }
+
+
 
 /** Reusable tag pill component. */
 @Composable
@@ -217,11 +317,13 @@ fun ListingRow(
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
-                HouseImage(item.imageColor, Modifier.size(88.dp).clip(RoundedCornerShape(12.dp)))
+                HouseImage(item.imageColor, Modifier.size(88.dp).clip(RoundedCornerShape(12.dp)), imageRes = item.imageRes, type = item.type)
                 if (matchScore != null && matchScore >= 80) {
                     MatchBadge(matchScore, Modifier.align(Alignment.TopStart).padding(4.dp))
                 }
             }
+
+
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
