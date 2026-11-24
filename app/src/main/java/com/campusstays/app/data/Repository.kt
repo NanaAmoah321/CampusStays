@@ -1,5 +1,6 @@
 package com.campusstays.app.data
 
+import androidx.room.withTransaction
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
@@ -9,7 +10,7 @@ import kotlin.math.roundToInt
  * Repository layer serving as the single source of truth for the application.
  * Encapsulates access to Room DAOs and Firebase Cloud Firestore, providing reactive Flows to ViewModels.
  */
-class Repository(db: AppDatabase) {
+class Repository(private val db: AppDatabase) {
     private val accommodations = db.accommodationDao()
     private val profiles = db.profileDao()
     // MODIFICATION/ADDITION: Added ReviewDao reference for review database operations
@@ -157,15 +158,47 @@ class Repository(db: AppDatabase) {
         profiles.upsert(UserProfile(id = 1, isOnboarded = false))
     }
 
-    /** Populates sample data into Room DB & Firebase Firestore on first application startup. */
-    suspend fun seedIfEmpty() {
-        if (accommodations.count() == 0) accommodations.insertAll(SeedData.accommodations)
-        // Refresh built-in photo mappings on existing installs without touching student listings.
-        SeedData.accommodations.forEach { accommodations.updateSeedImage(it.name, it.imageRes) }
+    /** Reconcile bundled listings on every launch, keeping local identities and student data. */
+    suspend fun seedIfEmpty() = db.withTransaction {
+        val existing = accommodations.getBuiltIn()
+        val freshInstall = accommodations.count() == 0
+        val activeIds = mutableSetOf<Long>()
+        val seedIds = mutableMapOf<String, Long>()
+        for (seed in SeedData.accommodations) {
+            val local = existing.firstOrNull {
+                it.name.equals(seed.name, ignoreCase = true) && it.campus == seed.campus
+            }
+            val id = if (local == null) {
+                accommodations.insert(seed)
+            } else {
+                accommodations.upsert(seed.copy(
+                    id = local.id,
+                    isSaved = local.isSaved,
+                    rating = local.rating,
+                    reviewCount = local.reviewCount,
+                    createdAt = local.createdAt,
+                    syncState = 0,
+                ))
+                local.id
+            }
+            activeIds.add(id)
+            seedIds[seed.name] = id
+        }
+        // Retire obsolete samples from discovery, but retain their IDs, bookmarks and reviews.
+        for (old in existing) {
+            if (old.id !in activeIds) accommodations.retireBuiltIn(old.id)
+        }
         if (profiles.get() == null) profiles.upsert(UserProfile(isOnboarded = false))
-        // MODIFICATION/ADDITION: Seed sample reviews if table is empty
-        if (reviews.count() == 0) reviews.insertAll(SeedData.reviews)
-        // Sample accommodation records are seeded locally only. Cloud listings
-        // are published when a student explicitly adds a listing.
+        // Seed reviews only on a fresh install; resolve IDs by hostel name, never row position.
+        if (freshInstall && reviews.count() == 0) {
+            val names = mapOf(
+                1L to "Pentagon Hostels (Block A & B)",
+                6L to "Gaza Hostel (Ayeduase)",
+                8L to "Academic City Students Hostel",
+            )
+            reviews.insertAll(SeedData.reviews.mapNotNull { review ->
+                seedIds[names[review.accommodationId]]?.let { review.copy(accommodationId = it) }
+            })
+        }
     }
 }
