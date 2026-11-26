@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.campusstays.app.data.Accommodation
 import com.campusstays.app.data.UNIVERSITIES
+import com.campusstays.app.notifications.NotificationHelper
 import com.campusstays.app.ui.AppViewModel
 import com.campusstays.app.ui.components.*
 
@@ -123,7 +124,13 @@ fun HomeScreen(
                         .clickable {
                             val on = !profile.newListingAlerts
                             vm.updateProfile { it.copy(newListingAlerts = on) }
-                            Toast.makeText(context, if (on) "New listing alerts on" else "New listing alerts off", Toast.LENGTH_SHORT).show()
+                            if (on) {
+                                NotificationHelper.subscribeToListingAlerts(profile.campus)
+                                Toast.makeText(context, "New listing alerts on", Toast.LENGTH_SHORT).show()
+                            } else {
+                                NotificationHelper.unsubscribeFromListingAlerts(profile.campus)
+                                Toast.makeText(context, "New listing alerts off", Toast.LENGTH_SHORT).show()
+                            }
                         },
                     contentAlignment = Alignment.Center,
                 ) {
