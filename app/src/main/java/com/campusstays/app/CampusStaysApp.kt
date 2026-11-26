@@ -32,10 +32,10 @@ class CampusStaysApp : Application() {
 
         // Pre-populate sample listings if database is empty on first launch
         appScope.launch {
-            repository.seedIfEmpty()
-            repository.syncFromCloud()
+            runCatching { repository.seedIfEmpty() }
+            runCatching { repository.syncFromCloud() }
 
-            // Check profile settings and subscribe to notification topics if enabled
+            // Subscribe to notification topics if enabled
             val profile = repository.getProfile()
             if (profile != null && profile.newListingAlerts) {
                 NotificationHelper.subscribeToListingAlerts(profile.campus)
@@ -43,4 +43,3 @@ class CampusStaysApp : Application() {
         }
     }
 }
-

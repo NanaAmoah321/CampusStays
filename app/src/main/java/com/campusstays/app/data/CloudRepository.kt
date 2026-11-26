@@ -99,10 +99,11 @@ class CloudRepository(private val db: AppDatabase) {
     fun observeCloudAccommodations(): Flow<Pair<List<Accommodation>, Boolean>> = callbackFlow {
         val listener = accommodationsCollection.addSnapshotListener { snapshot, error ->
             if (error != null) {
-                Log.e("CloudRepository", "Firestore snapshot listener error", error)
-                close(error)
+                Log.e("CloudRepository", "Firestore snapshot listener error (handled gracefully)", error)
+                trySend(emptyList<Accommodation>() to false)
                 return@addSnapshotListener
             }
+
 
             if (snapshot != null) {
                 val cloudListings = snapshot.documents.mapNotNull { doc ->

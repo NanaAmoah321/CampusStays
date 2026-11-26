@@ -146,6 +146,9 @@ fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Uni
                 Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        
+        // Roommate Finder section
+        com.campusstays.app.ui.components.RoommateFinderCard(vm)
 
         // Section 3: Landlord / Lister Shortcut Card
         SettingsCard {
