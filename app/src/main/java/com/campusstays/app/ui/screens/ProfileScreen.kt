@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.campusstays.app.data.UNIVERSITIES
 import com.campusstays.app.data.UserProfile
+import com.campusstays.app.notifications.NotificationHelper
 import com.campusstays.app.ui.AppViewModel
 import com.campusstays.app.ui.components.Pill
 import com.campusstays.app.ui.components.formatCedi
@@ -118,7 +119,17 @@ fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Uni
             DividerLine()
             // New Listing Alert Notifications Toggle
             SettingRow(Icons.Outlined.Notifications, "New listing alerts") {
-                Switch(profile.newListingAlerts, { on -> vm.updateProfile { it.copy(newListingAlerts = on) } })
+                Switch(
+                    checked = profile.newListingAlerts,
+                    onCheckedChange = { on ->
+                        vm.updateProfile { it.copy(newListingAlerts = on) }
+                        if (on) {
+                            NotificationHelper.subscribeToListingAlerts(profile.campus)
+                        } else {
+                            NotificationHelper.unsubscribeFromListingAlerts(profile.campus)
+                        }
+                    }
+                )
             }
             DividerLine()
             // System Dark Mode Toggle
@@ -135,6 +146,9 @@ fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Uni
                 Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        
+        // Roommate Finder section
+        com.campusstays.app.ui.components.RoommateFinderCard(vm)
 
         // Section 3: Landlord / Lister Shortcut Card
         SettingsCard {

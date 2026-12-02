@@ -185,6 +185,11 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
                         }
                     }
                 }
+                
+                // Roommate Finder (only for shared rooms like "2 in a room")
+                if (a.sharedRoomSize() != null) {
+                    RoommateFinderCard(vm, listing = a)
+                }
 
                 // MODIFICATION/ADDITION: Student Reviews & Feedback Section
                 Card(

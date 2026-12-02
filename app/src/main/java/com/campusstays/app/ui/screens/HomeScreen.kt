@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.campusstays.app.data.Accommodation
 import com.campusstays.app.data.UNIVERSITIES
+import com.campusstays.app.notifications.NotificationHelper
 import com.campusstays.app.ui.AppViewModel
 import com.campusstays.app.ui.components.*
 
@@ -123,7 +124,13 @@ fun HomeScreen(
                         .clickable {
                             val on = !profile.newListingAlerts
                             vm.updateProfile { it.copy(newListingAlerts = on) }
-                            Toast.makeText(context, if (on) "New listing alerts on" else "New listing alerts off", Toast.LENGTH_SHORT).show()
+                            if (on) {
+                                NotificationHelper.subscribeToListingAlerts(profile.campus)
+                                Toast.makeText(context, "New listing alerts on", Toast.LENGTH_SHORT).show()
+                            } else {
+                                NotificationHelper.unsubscribeFromListingAlerts(profile.campus)
+                                Toast.makeText(context, "New listing alerts off", Toast.LENGTH_SHORT).show()
+                            }
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -235,7 +242,7 @@ private fun RecommendedCard(a: Accommodation, matchScore: Int, onClick: () -> Un
         modifier = Modifier.width(250.dp),
     ) {
         Box {
-            HouseImage(a.imageColor, Modifier.fillMaxWidth().height(135.dp))
+            HouseImage(a.imageColor, Modifier.fillMaxWidth().height(135.dp), imageRes = a.imageRes, type = a.type)
             MatchBadge(matchScore, Modifier.align(Alignment.TopStart).padding(10.dp))
             HeartButton(a.isSaved, onToggleSave, Modifier.align(Alignment.TopEnd).padding(10.dp), onImage = true)
         }
@@ -264,7 +271,7 @@ private fun FeaturedCard(a: Accommodation, onClick: () -> Unit, onToggleSave: ()
         modifier = Modifier.width(220.dp),
     ) {
         Box {
-            HouseImage(a.imageColor, Modifier.fillMaxWidth().height(125.dp))
+            HouseImage(a.imageColor, Modifier.fillMaxWidth().height(125.dp), imageRes = a.imageRes, type = a.type)
             HeartButton(a.isSaved, onToggleSave, Modifier.align(Alignment.TopEnd).padding(10.dp), onImage = true)
         }
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
