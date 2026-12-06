@@ -81,7 +81,36 @@ class Repository(private val db: AppDatabase) {
     suspend fun setSaved(id: Long, saved: Boolean) = accommodations.setSaved(id, saved)
 
     /** Inserts a new user-added accommodation into local Room DB and syncs to Firebase Firestore cloud. */
+    suspend fun resolveRole(): String? {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return null
+        val p = profiles.get() ?: UserProfile()
+        // Restore the authenticated account from Room without requiring a network request.
+        if (p.accountUid == uid && p.role in listOf("student", "caretaker")) {
+            return p.role
+        }
+        val role = cloudRepo.accountRole(uid) ?: cloudRepo.createAccountRole(uid, "student")
+        check(FirebaseAuth.getInstance().currentUser?.uid == uid) { "Account changed" }
+        profiles.upsert(p.copy(role = role.orEmpty(), accountUid = uid))
+        return role
+    }
+
+    suspend fun chooseRole(role: String): String {
+        require(role in listOf("student", "caretaker"))
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: error("Sign in first")
+        val actual = cloudRepo.createAccountRole(uid, role)
+        val p = profiles.get() ?: UserProfile()
+        profiles.upsert(p.copy(role = actual, accountUid = uid, newListingAlerts = actual == "student"))
+        return actual
+    }
+
+    private suspend fun canManage(): Boolean {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return false
+        val p = profiles.get() ?: return false
+        return p.accountUid == uid && p.role == "caretaker"
+    }
+
     suspend fun add(accommodation: Accommodation): Long {
+        check(canManage()) { "Caretaker account required" }
         // Generate a cross-device ID instead of relying on per-device SQLite row numbers.
         val stableId = if (accommodation.id != 0L) accommodation.id else System.currentTimeMillis() * 1000 + (0..999).random()
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: error("Sign in to publish")
@@ -94,6 +123,7 @@ class Repository(private val db: AppDatabase) {
     }
 
     suspend fun updateListing(id: Long, price: Int, description: String, phone: String, available: Boolean) {
+        if (!canManage()) return
         val listing = accommodations.getById(id) ?: return
         if (!listing.isUserAdded || listing.ownerId.isBlank() || listing.ownerId != FirebaseAuth.getInstance().currentUser?.uid) return
         val updated = listing.copy(pricePerYear = price, description = description, caretakerPhone = phone, isAvailable = available, syncState = 1)
@@ -103,6 +133,7 @@ class Repository(private val db: AppDatabase) {
 
     /** Deletes an accommodation listing from the database. */
     suspend fun delete(id: Long) {
+        if (!canManage()) return
         val listing = accommodations.getById(id) ?: return
         if (!listing.isUserAdded || listing.ownerId.isBlank() || listing.ownerId != FirebaseAuth.getInstance().currentUser?.uid) return
         if (!listing.isUserAdded) {
@@ -136,7 +167,7 @@ class Repository(private val db: AppDatabase) {
                 val remoteIds = remote.filter { it.isUserAdded }.map { it.id }.toSet()
                 val profile = profiles.get()
                 val uid = FirebaseAuth.getInstance().currentUser?.uid
-                if (initialized && uid != null && profile?.newListingAlerts == true) {
+                if (initialized && uid != null && profile?.newListingAlerts == true && profile.role == "student" && profile.accountUid == uid) {
                     remote.filter { it.id > 0 && it.id !in seen && it.isUserAdded &&
                         it.isAvailable && it.ownerId.isNotBlank() && it.ownerId != uid &&
                         it.campus.equals(profile.campus, ignoreCase = true) }

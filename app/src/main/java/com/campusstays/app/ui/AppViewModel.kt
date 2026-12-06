@@ -233,7 +233,10 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
         viewModelScope.launch { repo.add(a) }
     }
 
-    fun ownsListing(a: Accommodation): Boolean = a.isUserAdded && a.ownerId.isNotBlank() && a.ownerId == com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+    suspend fun resolveRole() = repo.resolveRole()
+    suspend fun chooseRole(role: String) = repo.chooseRole(role)
+
+    fun ownsListing(a: Accommodation): Boolean = profile.value.role == "caretaker" && profile.value.accountUid == com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid && a.isUserAdded && a.ownerId.isNotBlank() && a.ownerId == com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
 
     fun updateListing(a: Accommodation, price: Int, description: String, phone: String, available: Boolean) {
         viewModelScope.launch { repo.updateListing(a.id, price, description, phone, available) }
