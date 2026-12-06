@@ -64,6 +64,7 @@ data class Filters(
     val maxPrice: Int = PRICE_MAX,
     val maxWalkMinutes: Int? = null,
     val facilities: Set<Facility> = emptySet(),
+    val amenityTags: Set<String> = emptySet(),
     val sortBy: SortOption = SortOption.RECOMMENDED,
 ) {
     /** Checks if a given accommodation satisfies the current filter constraints. */
@@ -76,7 +77,20 @@ data class Filters(
         if (types.isNotEmpty() && a.type !in types) return false
         if (a.pricePerYear !in minPrice..maxPrice) return false
         if (maxWalkMinutes != null && a.walkMinutes > maxWalkMinutes) return false
-        return facilities.all { it.isIn(a) }
+        if (!facilities.all { it.isIn(a) }) return false
+
+        for (tag in amenityTags) {
+            val matchesTag = when (tag) {
+                "Wi-Fi" -> a.hasWifi
+                "Self-Contained" -> a.hasOwnBathroom || a.occupancy.contains("own bath", true)
+                "Generator / Power" -> a.hasPower
+                "Under GH₵ 5,000" -> a.pricePerYear < 5000
+                "Single Room" -> a.occupancy.contains("Single", true) || a.type.equals("Studio", true)
+                else -> true
+            }
+            if (!matchesTag) return false
+        }
+        return true
     }
 
     /** Returns count of active filter parameters to display badge indicators. */
@@ -84,7 +98,7 @@ data class Filters(
         get() = (if (campus != null) 1 else 0) +
             (if (types.isNotEmpty()) 1 else 0) +
             (if (minPrice != PRICE_MIN || maxPrice != PRICE_MAX) 1 else 0) +
-            (if (maxWalkMinutes != null) 1 else 0) + facilities.size
+            (if (maxWalkMinutes != null) 1 else 0) + facilities.size + amenityTags.size
 }
 
 /**
@@ -100,6 +114,12 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
     /** Bookmarked/saved accommodations. */
     val saved: StateFlow<List<Accommodation>> =
         repo.saved.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun toggleAmenityTag(tag: String) {
+        val current = _filters.value.amenityTags
+        val updated = if (tag in current) current - tag else current + tag
+        _filters.value = _filters.value.copy(amenityTags = updated)
+    }
 
     /** Active student profile. */
     val profile: StateFlow<UserProfile> =
@@ -156,7 +176,7 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
      */
     val recommended: StateFlow<List<Pair<Accommodation, Int>>> =
         combine(repo.all, profile) { list, p ->
-            list.map { a -> a to calculateMatchScore(a, p) }
+            list.filter { it.isAvailable && it.syncState != 3 }.map { a -> a to calculateMatchScore(a, p) }
                 .sortedByDescending { it.second }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -165,7 +185,7 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
      */
     val results: StateFlow<List<Accommodation>> =
         combine(repo.all, _filters, profile) { list, f, p ->
-            val filtered = list.filter(f::matches)
+            val filtered = list.filter { it.isAvailable && it.syncState != 3 }.filter(f::matches)
             when (f.sortBy) {
                 SortOption.RECOMMENDED -> filtered.sortedByDescending { calculateMatchScore(it, p) }
                 SortOption.RATING -> filtered.sortedByDescending { it.rating }
@@ -211,6 +231,12 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
     /** Adds a new accommodation listing to Room DB. */
     fun addListing(a: Accommodation) {
         viewModelScope.launch { repo.add(a) }
+    }
+
+    fun ownsListing(a: Accommodation): Boolean = a.isUserAdded && a.ownerId.isNotBlank() && a.ownerId == com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+
+    fun updateListing(a: Accommodation, price: Int, description: String, phone: String, available: Boolean) {
+        viewModelScope.launch { repo.updateListing(a.id, price, description, phone, available) }
     }
 
     /** Deletes an accommodation listing from Room DB. */

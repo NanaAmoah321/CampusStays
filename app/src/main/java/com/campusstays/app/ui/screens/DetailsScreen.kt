@@ -96,7 +96,7 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
                     }
                     Spacer(Modifier.width(8.dp))
 
-                    if (a.isUserAdded) {
+                    if (vm.ownsListing(a)) {
                         RoundIcon(Icons.Outlined.Delete, "Delete listing") { confirmDelete = true }
                         Spacer(Modifier.width(8.dp))
                     }

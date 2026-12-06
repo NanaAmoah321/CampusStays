@@ -84,7 +84,8 @@ class Repository(private val db: AppDatabase) {
     suspend fun add(accommodation: Accommodation): Long {
         // Generate a cross-device ID instead of relying on per-device SQLite row numbers.
         val stableId = if (accommodation.id != 0L) accommodation.id else System.currentTimeMillis() * 1000 + (0..999).random()
-        val listing = accommodation.copy(id = stableId, isUserAdded = true, syncState = 1)
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: error("Sign in to publish")
+        val listing = accommodation.copy(id = stableId, isUserAdded = true, syncState = 1, ownerId = uid)
         accommodations.upsert(listing)
         if (cloudRepo.publishToCloud(listing) != null) {
             accommodations.upsert(listing.copy(syncState = 2))
@@ -92,9 +93,18 @@ class Repository(private val db: AppDatabase) {
         return stableId
     }
 
+    suspend fun updateListing(id: Long, price: Int, description: String, phone: String, available: Boolean) {
+        val listing = accommodations.getById(id) ?: return
+        if (!listing.isUserAdded || listing.ownerId.isBlank() || listing.ownerId != FirebaseAuth.getInstance().currentUser?.uid) return
+        val updated = listing.copy(pricePerYear = price, description = description, caretakerPhone = phone, isAvailable = available, syncState = 1)
+        accommodations.upsert(updated)
+        if (cloudRepo.publishToCloud(updated) != null) accommodations.upsert(updated.copy(syncState = 2))
+    }
+
     /** Deletes an accommodation listing from the database. */
     suspend fun delete(id: Long) {
         val listing = accommodations.getById(id) ?: return
+        if (!listing.isUserAdded || listing.ownerId.isBlank() || listing.ownerId != FirebaseAuth.getInstance().currentUser?.uid) return
         if (!listing.isUserAdded) {
             accommodations.delete(id)
             return
@@ -104,7 +114,9 @@ class Repository(private val db: AppDatabase) {
     }
 
     /** Merge cloud listings into Room, preserving per-device saved state and local photo references. */
-    suspend fun syncFromCloud() {
+    suspend fun syncFromCloud(onNewListing: (Accommodation) -> Unit = {}) {
+        val seen = mutableSetOf<Long>()
+        var initialized = false
         // Start with a complete server snapshot so an empty offline cache cannot
         // accidentally be interpreted as a deletion of all local listings.
         cloudRepo.observeCloudAccommodations().collect { (remote, isServerSnapshot) ->
@@ -122,6 +134,16 @@ class Repository(private val db: AppDatabase) {
             }
             if (isServerSnapshot) {
                 val remoteIds = remote.filter { it.isUserAdded }.map { it.id }.toSet()
+                val profile = profiles.get()
+                val uid = FirebaseAuth.getInstance().currentUser?.uid
+                if (initialized && uid != null && profile?.newListingAlerts == true) {
+                    remote.filter { it.id > 0 && it.id !in seen && it.isUserAdded &&
+                        it.isAvailable && it.ownerId.isNotBlank() && it.ownerId != uid &&
+                        it.campus.equals(profile.campus, ignoreCase = true) }
+                        .forEach { onNewListing(it) }
+                }
+                seen.addAll(remoteIds)
+                initialized = true
                 for (id in accommodations.getSyncedIds()) {
                     if (id !in remoteIds) accommodations.delete(id)
                 }
@@ -133,6 +155,7 @@ class Repository(private val db: AppDatabase) {
     /** Retry queued writes after reconnect, using deterministic Firestore IDs. */
     suspend fun retryPending() {
         for (item in accommodations.getPending()) {
+            if (item.ownerId.isBlank() || item.ownerId != FirebaseAuth.getInstance().currentUser?.uid) continue
             if (item.syncState == 3) {
                 if (cloudRepo.deleteFromCloud(item.id)) accommodations.delete(item.id)
             } else if (item.syncState == 1) {

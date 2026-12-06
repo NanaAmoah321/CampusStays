@@ -150,7 +150,7 @@ fun CampusStaysNavHost(vm: AppViewModel) {
             
             // Student Profile Route
             composable("profile") {
-                ProfileScreen(vm, onSaved = { nav.switchTab("saved") }, onAddListing = { nav.navigate("add") })
+                ProfileScreen(vm, onSaved = { nav.switchTab("saved") }, onAddListing = { nav.navigate("caretaker") })
             }
             
             // Accommodation Listing Details Route
@@ -159,6 +159,7 @@ fun CampusStaysNavHost(vm: AppViewModel) {
             }
             
             // Add New Accommodation Listing Route
+            composable("caretaker") { CaretakerDashboardScreen(vm, onBack = { nav.popBackStack() }, onAdd = { nav.navigate("add") }, onOpen = { nav.navigate("details/$it") }) }
             composable("add") { AddListingScreen(vm, onDone = { nav.popBackStack() }) }
 
             // Accommodation Comparison Route

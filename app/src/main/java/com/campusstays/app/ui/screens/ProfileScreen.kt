@@ -152,7 +152,7 @@ fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Uni
 
         // Section 3: Landlord / Lister Shortcut Card
         SettingsCard {
-            SettingRow(Icons.Outlined.AddCircleOutline, "List an accommodation", Modifier.clickable(onClick = onAddListing)) {
+            SettingRow(Icons.Outlined.AddCircleOutline, "Caretaker Dashboard", Modifier.clickable(onClick = onAddListing)) {
                 Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

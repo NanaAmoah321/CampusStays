@@ -33,7 +33,16 @@ class CampusStaysApp : Application() {
         // Pre-populate sample listings if database is empty on first launch
         appScope.launch {
             runCatching { repository.seedIfEmpty() }
-            runCatching { repository.syncFromCloud() }
+            runCatching {
+                repository.syncFromCloud { listing ->
+                    NotificationHelper.showNotification(
+                        context = this@CampusStaysApp,
+                        title = "New accommodation available!",
+                        body = "${listing.name} - GH\u20B5 ${listing.pricePerYear}/year - ${listing.campus}",
+                        notificationId = listing.id.hashCode(),
+                    )
+                }
+            }
 
             // Subscribe to notification topics if enabled
             val profile = repository.getProfile()
