@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.campusstays.app.R
 import com.campusstays.app.data.Accommodation
 import com.campusstays.app.ui.theme.Tan
 import java.text.NumberFormat
@@ -65,7 +66,19 @@ fun HouseImage(
     sceneIndex: Int = 1,
     houseScale: Float = 0.62f,
 ) {
-    if (imageRes != 0) {
+    // Room stores resource IDs as integers, which can change between APK builds.
+    // Only accept the known hostel photo drawables; never send an arbitrary stale ID
+    // (such as a Google Sign-In nine-patch) to painterResource.
+    val knownHostelPhotos = setOf(
+        R.drawable.pentagon_hostels, R.drawable.tf_hostel,
+        R.drawable.evandy_hostels_legon, R.drawable.bani_hall_hostel,
+        R.drawable.gaza_hostel, R.drawable.evandy_hostel_knust,
+        R.drawable.standard_hostel_kotei, R.drawable.valco_hall_hostel,
+        R.drawable.ashesi_residence, R.drawable.dufie_hostel,
+        R.drawable.upsa_hostel, R.drawable.korle_bu_hostel,
+        R.drawable.bb_hostel
+    )
+    if (imageRes in knownHostelPhotos) {
         // Render real drawable image photo
         Image(
             painter = painterResource(id = imageRes),

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.campusstays.app.data.Accommodation
 import com.campusstays.app.data.UNIVERSITIES
+import com.campusstays.app.notifications.NotificationHelper
 import com.campusstays.app.ui.AppViewModel
 import com.campusstays.app.ui.components.*
 
@@ -66,9 +67,10 @@ fun HomeScreen(
     val selectedType = CATEGORIES.first { it.first == category }.second
     
     // Filter accommodations for the active student campus (or fallback to all if none found)
-    val campusAccommodations = all.filter {
+    val available = all.filter { it.isAvailable && it.syncState != 3 }
+    val campusAccommodations = available.filter {
         it.campus.equals(profile.campus, ignoreCase = true) || it.campus.contains(profile.campus, ignoreCase = true)
-    }.ifEmpty { all }
+    }.ifEmpty { available }
 
     // Filter visible items by housing type
     val visible = campusAccommodations.filter { selectedType == null || it.type == selectedType }
@@ -123,7 +125,13 @@ fun HomeScreen(
                         .clickable {
                             val on = !profile.newListingAlerts
                             vm.updateProfile { it.copy(newListingAlerts = on) }
-                            Toast.makeText(context, if (on) "New listing alerts on" else "New listing alerts off", Toast.LENGTH_SHORT).show()
+                            if (on) {
+                                NotificationHelper.subscribeToListingAlerts(profile.campus)
+                                Toast.makeText(context, "New listing alerts on", Toast.LENGTH_SHORT).show()
+                            } else {
+                                NotificationHelper.unsubscribeFromListingAlerts(profile.campus)
+                                Toast.makeText(context, "New listing alerts off", Toast.LENGTH_SHORT).show()
+                            }
                         },
                     contentAlignment = Alignment.Center,
                 ) {

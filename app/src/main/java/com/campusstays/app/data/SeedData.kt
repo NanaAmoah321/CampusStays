@@ -78,7 +78,6 @@ object SeedData {
             hasWifi = true, hasWater = true, hasPower = true, hasSecurity = true, hasKitchen = true, isFurnished = true,
             caretakerName = "Mr. Yaw Darko", caretakerPhone = "024 567 8901",
             isFeatured = true, imageColor = 0xFF9A7357,
-            imageRes = R.drawable.hostel_akuafo,
         ),
 
         // ==========================================
@@ -130,7 +129,6 @@ object SeedData {
             hasWifi = true, hasWater = true, hasPower = true, hasSecurity = true, hasKitchen = true, isFurnished = true,
             caretakerName = "Mr. Ibrahim", caretakerPhone = "024 555 1234",
             isFeatured = true, isSaved = true, imageColor = 0xFF5E7A94,
-            imageRes = R.drawable.muha,
         ),
         Accommodation(
             name = "BB Hostels", type = "Hostel",
@@ -142,7 +140,7 @@ object SeedData {
             hasOwnBathroom = true, hasKitchen = true, isFurnished = true,
             caretakerName = "Mr. Akwasi", caretakerPhone = "024 555 5678",
             imageColor = 0xFF9C8470,
-            imageRes = R.drawable.palm_apt,
+            imageRes = R.drawable.bb_hostel,
         ),
         Accommodation(
             name = "360 Hostel", type = "Hostel",
@@ -154,7 +152,6 @@ object SeedData {
             hasOwnBathroom = true, hasKitchen = true, isFurnished = true,
             caretakerName = "Mr. Mensah", caretakerPhone = "024 360 1234",
             isFeatured = true, imageColor = 0xFF5E7A94,
-            imageRes = R.drawable.muha,
         ),
 
 
@@ -170,7 +167,6 @@ object SeedData {
             hasWifi = true, hasWater = true, hasSecurity = true, isFurnished = true,
             caretakerName = "Madam Esi Quaye", caretakerPhone = "024 901 2345",
             isFeatured = true, imageColor = 0xFF6F7F8F,
-            imageRes = R.drawable.valco_hall_hostel,
         ),
         Accommodation(
             name = "Valco Hall Annex Hostel", type = "Hostel",
@@ -197,6 +193,7 @@ object SeedData {
             hasWifi = true, hasWater = true, hasPower = true, hasSecurity = true, hasOwnBathroom = true, isFurnished = true,
             caretakerName = "Mr. Kojo Baah", caretakerPhone = "024 012 3456",
             isFeatured = true, imageColor = 0xFF9C8470,
+            imageRes = R.drawable.ashesi_residence,
         ),
         Accommodation(
             name = "Dufie Hostel Berekuso", type = "Hostel",
@@ -207,6 +204,7 @@ object SeedData {
             hasWifi = true, hasWater = true, hasPower = true, hasSecurity = true, hasOwnBathroom = true, isFurnished = true,
             caretakerName = "Mrs. Abigail Ofori", caretakerPhone = "024 777 6655",
             imageColor = 0xFF7D8C6A,
+            imageRes = R.drawable.dufie_hostel,
         ),
 
         // ==========================================
@@ -221,6 +219,7 @@ object SeedData {
             hasWifi = true, hasWater = true, hasPower = true, hasSecurity = true, hasOwnBathroom = true, isFurnished = true,
             caretakerName = "Mr. Emmanuel Mensah", caretakerPhone = "024 888 1122",
             isFeatured = true, imageColor = 0xFF5E7A94,
+            imageRes = R.drawable.upsa_hostel,
         ),
 
         // ==========================================
@@ -235,6 +234,7 @@ object SeedData {
             hasWifi = true, hasWater = true, hasPower = true, hasSecurity = true, isFurnished = true,
             caretakerName = "Dr. Samuel Addo", caretakerPhone = "024 444 3322",
             isFeatured = true, imageColor = 0xFF8A6E62,
+            imageRes = R.drawable.korle_bu_hostel,
         ),
     )
 

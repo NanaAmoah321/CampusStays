@@ -3,6 +3,7 @@ package com.campusstays.app
 import android.app.Application
 import com.campusstays.app.data.AppDatabase
 import com.campusstays.app.data.Repository
+import com.campusstays.app.notifications.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -10,7 +11,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Application class for Campus Stays.
- * Initializes the Room database repository and seeds initial accommodation listings on startup.
+ * Initializes the Room database repository, notification channels, and seeds initial accommodation listings on startup.
  */
 class CampusStaysApp : Application() {
 
@@ -26,11 +27,28 @@ class CampusStaysApp : Application() {
         // Initialize Room Database & Repository
         repository = Repository(AppDatabase.get(this))
 
+        // Create notification channel for listing alerts
+        NotificationHelper.createNotificationChannel(this)
+
         // Pre-populate sample listings if database is empty on first launch
         appScope.launch {
-            repository.seedIfEmpty()
-            repository.syncFromCloud()
+            runCatching { repository.seedIfEmpty() }
+            runCatching {
+                repository.syncFromCloud { listing ->
+                    NotificationHelper.showNotification(
+                        context = this@CampusStaysApp,
+                        title = "New accommodation available!",
+                        body = "${listing.name} - GH\u20B5 ${listing.pricePerYear}/year - ${listing.campus}",
+                        notificationId = listing.id.hashCode(),
+                    )
+                }
+            }
+
+            // Subscribe to notification topics if enabled
+            val profile = repository.getProfile()
+            if (profile != null && profile.newListingAlerts) {
+                NotificationHelper.subscribeToListingAlerts(profile.campus)
+            }
         }
     }
 }
-

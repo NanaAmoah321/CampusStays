@@ -2,6 +2,7 @@ package com.campusstays.app.data
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -14,11 +15,11 @@ import kotlinx.coroutines.flow.Flow
 interface AccommodationDao {
 
     /** Observes all accommodations sorted by featured status, rating, and walking distance. */
-    @Query("SELECT * FROM accommodations ORDER BY isFeatured DESC, rating DESC, walkMinutes ASC")
+    @Query("SELECT * FROM accommodations WHERE syncState != 4 ORDER BY isFeatured DESC, rating DESC, walkMinutes ASC")
     fun observeAll(): Flow<List<Accommodation>>
 
     /** Observes accommodations matching a specific university campus. */
-    @Query("SELECT * FROM accommodations WHERE campus = :campus ORDER BY isFeatured DESC, rating DESC, walkMinutes ASC")
+    @Query("SELECT * FROM accommodations WHERE campus = :campus AND syncState != 4 ORDER BY isFeatured DESC, rating DESC, walkMinutes ASC")
     fun observeByCampus(campus: String): Flow<List<Accommodation>>
 
     /** Observes a single accommodation by its unique ID. */
@@ -30,14 +31,17 @@ interface AccommodationDao {
     fun observeSaved(): Flow<List<Accommodation>>
 
     /** Gets the minimum annual price across all listings in the database. */
-    @Query("SELECT MIN(pricePerYear) FROM accommodations")
+    @Query("SELECT MIN(pricePerYear) FROM accommodations WHERE syncState != 4")
     suspend fun getMinPrice(): Int?
 
     /** Gets the maximum annual price across all listings in the database. */
-    @Query("SELECT MAX(pricePerYear) FROM accommodations")
+    @Query("SELECT MAX(pricePerYear) FROM accommodations WHERE syncState != 4")
     suspend fun getMaxPrice(): Int?
 
     /** Updates the bookmark/saved status for a specific accommodation. */
+    @Query("UPDATE accommodations SET imageRes = :imageRes WHERE name = :name AND isUserAdded = 0 AND imageRes != :imageRes")
+    suspend fun updateSeedImage(name: String, imageRes: Int)
+
     @Query("UPDATE accommodations SET isSaved = :saved WHERE id = :id")
     suspend fun setSaved(id: Long, saved: Boolean)
 
@@ -75,6 +79,12 @@ interface AccommodationDao {
     /** Deletes an accommodation listing by its ID. */
     @Query("DELETE FROM accommodations WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("SELECT * FROM accommodations WHERE isUserAdded = 0 ORDER BY id")
+    suspend fun getBuiltIn(): List<Accommodation>
+
+    @Query("UPDATE accommodations SET syncState = 4, imageRes = 0 WHERE id = :id AND isUserAdded = 0")
+    suspend fun retireBuiltIn(id: Long)
 
     /** Counts the total number of accommodation entries in the database. */
     @Query("SELECT COUNT(*) FROM accommodations")

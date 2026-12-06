@@ -16,6 +16,37 @@ class CloudRepository(private val db: AppDatabase) {
 
     private val firestore = FirebaseFirestore.getInstance()
     private val accommodationsCollection = firestore.collection("accommodations")
+    private val fcmTokensCollection = firestore.collection("fcm_tokens")
+
+    /**
+     * Persists the device's Firebase Cloud Messaging registration token to Firestore so the
+     * backend can target this specific device (e.g. for per-student listing alerts).
+     *
+     * The document id is the token itself, which makes the write idempotent and lets the
+     * backend de-duplicate devices automatically. Only the owning Firebase user (when signed in)
+     * is recorded for auditability; the token itself is not tied to a campus topic.
+     *
+     * @param token Freshly issued FCM registration token reported by FirebaseMessagingService.
+     * @param campus Optional campus name the student belongs to, used for server-side segmentation.
+     * @return `true` when the token was successfully written to Firestore.
+     */
+    suspend fun saveFcmToken(token: String, campus: String? = null): Boolean {
+        return try {
+            val payload = hashMapOf(
+                "token" to token,
+                "uid" to (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: "anonymous"),
+                "campus" to campus,
+                "platform" to "android",
+                "updatedAt" to System.currentTimeMillis(),
+            )
+            fcmTokensCollection.document(token).set(payload).await()
+            Log.d("CloudRepository", "FCM token persisted to Firestore")
+            true
+        } catch (e: Exception) {
+            Log.e("CloudRepository", "Failed to persist FCM token", e)
+            false
+        }
+    }
 
     /**
      * Publishes a new accommodation listing to Firebase Firestore cloud database.
@@ -51,6 +82,8 @@ class CloudRepository(private val db: AppDatabase) {
                 "photoCount" to cloudItem.photoCount,
                 "createdAt" to cloudItem.createdAt,
                 "isUserAdded" to cloudItem.isUserAdded,
+                "ownerId" to cloudItem.ownerId,
+                "isAvailable" to cloudItem.isAvailable,
             )
 
             docRef.set(dataMap).await()
@@ -66,15 +99,16 @@ class CloudRepository(private val db: AppDatabase) {
      * Listens to real-time changes in Firebase Firestore and updates local Room database cache.
      */
     fun observeCloudAccommodations(): Flow<Pair<List<Accommodation>, Boolean>> = callbackFlow {
-        val listener = accommodationsCollection.addSnapshotListener { snapshot, error ->
+        val listener = accommodationsCollection.addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snapshot, error ->
             if (error != null) {
-                Log.e("CloudRepository", "Firestore snapshot listener error", error)
-                close(error)
+                Log.e("CloudRepository", "Firestore snapshot listener error (handled gracefully)", error)
+                trySend(emptyList<Accommodation>() to false)
                 return@addSnapshotListener
             }
 
+
             if (snapshot != null) {
-                val cloudListings = snapshot.documents.mapNotNull { doc ->
+                val cloudListings = snapshot.documents.filter { !it.metadata.hasPendingWrites() }.mapNotNull { doc ->
                     try {
                         Accommodation(
                             id = doc.getLong("id") ?: 0L,
@@ -102,13 +136,15 @@ class CloudRepository(private val db: AppDatabase) {
                             photoCount = (doc.getLong("photoCount") ?: 8L).toInt(),
                             createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
                             isUserAdded = doc.getBoolean("isUserAdded") ?: false,
+                            ownerId = doc.getString("ownerId") ?: "",
+                            isAvailable = doc.getBoolean("isAvailable") ?: true,
                         )
                     } catch (e: Exception) {
                         Log.e("CloudRepository", "Error parsing Firestore document", e)
                         null
                     }
                 }
-                trySend(cloudListings to !snapshot.metadata.isFromCache)
+                trySend(cloudListings to (!snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()))
             }
         }
 

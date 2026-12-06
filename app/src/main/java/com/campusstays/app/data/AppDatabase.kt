@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 @Database(
     entities = [Accommodation::class, UserProfile::class, Review::class, RoommatePreference::class],
-    version = 6,
+    version = 8,
     exportSchema = false,
 )
 
@@ -39,6 +39,13 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun roommateDao(): RoommateDao
 
     companion object {
+        /** Preserve version-3 listings while adding the photo resource column introduced in v4. */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accommodations ADD COLUMN imageRes INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         private val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE accommodations ADD COLUMN syncState INTEGER NOT NULL DEFAULT 0")
@@ -48,6 +55,22 @@ abstract class AppDatabase : RoomDatabase() {
         /** Roommate Finder: creates the roommate_preferences table. */
         private val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
+                // Some existing version-5 databases were created without syncState.
+                // Repair those databases without resetting accommodations or profiles.
+                val hasSyncState = db.query("PRAGMA table_info(`accommodations`)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndexOrThrow("name")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (cursor.getString(nameIndex) == "syncState") {
+                            found = true
+                            break
+                        }
+                    }
+                    found
+                }
+                if (!hasSyncState) {
+                    db.execSQL("ALTER TABLE accommodations ADD COLUMN syncState INTEGER NOT NULL DEFAULT 0")
+                }
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS `roommate_preferences` (" +
                         "`id` INTEGER NOT NULL, " +
@@ -64,6 +87,31 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accommodations ADD COLUMN ownerId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE accommodations ADD COLUMN isAvailable INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
+        // Version 7 existed in two development variants. Preserve both databases.
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val columns = mutableSetOf<String>()
+                db.query("PRAGMA table_info(accommodations)").use { cursor ->
+                    val index = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) columns.add(cursor.getString(index))
+                }
+                if ("ownerId" !in columns) {
+                    db.execSQL("ALTER TABLE accommodations ADD COLUMN ownerId TEXT NOT NULL DEFAULT ''")
+                }
+                if ("isAvailable" !in columns) {
+                    db.execSQL("ALTER TABLE accommodations ADD COLUMN isAvailable INTEGER NOT NULL DEFAULT 1")
+                }
+                db.execSQL("DROP TABLE IF EXISTS recent_searches")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -77,8 +125,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "campus_stays.db",
                 )
-                    // Preserve existing records; unknown versions fail safely.
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .build().also { instance = it }
             }
     }

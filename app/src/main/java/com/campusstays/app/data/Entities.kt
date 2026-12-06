@@ -37,8 +37,10 @@ data class Accommodation(
     val imageRes: Int = 0,       // Drawable resource ID for real hostel photo (e.g. R.drawable.hostel_akuafo)
     val photoCount: Int = 8,
     val createdAt: Long = System.currentTimeMillis(),
-    // 0 = local/legacy, 1 = upload pending, 2 = cloud synced, 3 = delete pending
+    // 0 = local/legacy, 1 = upload pending, 2 = cloud synced, 3 = delete pending, 4 = retired bundled listing
     @ColumnInfo(defaultValue = "0") val syncState: Int = 0,
+    @ColumnInfo(defaultValue = "''") val ownerId: String = "",
+    @ColumnInfo(defaultValue = "1") val isAvailable: Boolean = true,
 )
 
 
