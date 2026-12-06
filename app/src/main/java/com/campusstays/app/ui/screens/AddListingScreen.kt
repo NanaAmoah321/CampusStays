@@ -58,7 +58,7 @@ fun AddListingScreen(vm: AppViewModel, onDone: () -> Unit) {
     var power by remember { mutableStateOf(false) }
 
     // Validation check ensuring mandatory fields are filled
-    val valid = name.isNotBlank() && location.isNotBlank() && walk.toIntOrNull() != null &&
+    val valid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null && (price.toIntOrNull() ?: 0) > 0 && name.isNotBlank() && location.isNotBlank() && walk.toIntOrNull() != null &&
         price.toIntOrNull() != null && caretaker.isNotBlank() && phone.isNotBlank()
 
     Column(Modifier.fillMaxSize()) {
@@ -146,7 +146,7 @@ fun AddListingScreen(vm: AppViewModel, onDone: () -> Unit) {
                         walkMinutes = walk.toInt(), pricePerYear = price.toInt(),
                         occupancy = occupancy.trim().ifEmpty { if (type == "Room") "Single room" else type },
                         description = description.trim().ifEmpty { "No detailed description provided." },
-                        rating = 4.5, reviewCount = 1,
+                        rating = 0.0, reviewCount = 0,
                         hasWifi = Facility.WIFI in facilities, hasWater = Facility.WATER in facilities,
                         hasPower = power, hasSecurity = Facility.SECURITY in facilities,
                         hasOwnBathroom = Facility.BATHROOM in facilities, hasKitchen = Facility.KITCHEN in facilities,
@@ -155,7 +155,7 @@ fun AddListingScreen(vm: AppViewModel, onDone: () -> Unit) {
                         isUserAdded = true, imageColor = PHOTO_COLORS.random(), photoCount = 1,
                     )
                 )
-                Toast.makeText(context, "Listing added successfully!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Listing saved; cloud sync may be pending.", Toast.LENGTH_SHORT).show()
                 onDone()
             },
             shape = RoundedCornerShape(14.dp),

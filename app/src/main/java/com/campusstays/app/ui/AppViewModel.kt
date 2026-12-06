@@ -156,7 +156,7 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
      */
     val recommended: StateFlow<List<Pair<Accommodation, Int>>> =
         combine(repo.all, profile) { list, p ->
-            list.map { a -> a to calculateMatchScore(a, p) }
+            list.filter { it.isAvailable && it.syncState != 3 }.map { a -> a to calculateMatchScore(a, p) }
                 .sortedByDescending { it.second }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -165,7 +165,7 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
      */
     val results: StateFlow<List<Accommodation>> =
         combine(repo.all, _filters, profile) { list, f, p ->
-            val filtered = list.filter(f::matches)
+            val filtered = list.filter { it.isAvailable && it.syncState != 3 }.filter(f::matches)
             when (f.sortBy) {
                 SortOption.RECOMMENDED -> filtered.sortedByDescending { calculateMatchScore(it, p) }
                 SortOption.RATING -> filtered.sortedByDescending { it.rating }
@@ -211,6 +211,12 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
     /** Adds a new accommodation listing to Room DB. */
     fun addListing(a: Accommodation) {
         viewModelScope.launch { repo.add(a) }
+    }
+
+    fun ownsListing(a: Accommodation): Boolean = a.isUserAdded && a.ownerId.isNotBlank() && a.ownerId == com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+
+    fun updateListing(a: Accommodation, price: Int, description: String, phone: String, available: Boolean) {
+        viewModelScope.launch { repo.updateListing(a.id, price, description, phone, available) }
     }
 
     /** Deletes an accommodation listing from Room DB. */

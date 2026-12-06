@@ -82,6 +82,8 @@ class CloudRepository(private val db: AppDatabase) {
                 "photoCount" to cloudItem.photoCount,
                 "createdAt" to cloudItem.createdAt,
                 "isUserAdded" to cloudItem.isUserAdded,
+                "ownerId" to cloudItem.ownerId,
+                "isAvailable" to cloudItem.isAvailable,
             )
 
             docRef.set(dataMap).await()
@@ -134,6 +136,8 @@ class CloudRepository(private val db: AppDatabase) {
                             photoCount = (doc.getLong("photoCount") ?: 8L).toInt(),
                             createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
                             isUserAdded = doc.getBoolean("isUserAdded") ?: false,
+                            ownerId = doc.getString("ownerId") ?: "",
+                            isAvailable = doc.getBoolean("isAvailable") ?: true,
                         )
                     } catch (e: Exception) {
                         Log.e("CloudRepository", "Error parsing Firestore document", e)

@@ -84,7 +84,8 @@ class Repository(private val db: AppDatabase) {
     suspend fun add(accommodation: Accommodation): Long {
         // Generate a cross-device ID instead of relying on per-device SQLite row numbers.
         val stableId = if (accommodation.id != 0L) accommodation.id else System.currentTimeMillis() * 1000 + (0..999).random()
-        val listing = accommodation.copy(id = stableId, isUserAdded = true, syncState = 1)
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: error("Sign in to publish")
+        val listing = accommodation.copy(id = stableId, isUserAdded = true, syncState = 1, ownerId = uid)
         accommodations.upsert(listing)
         if (cloudRepo.publishToCloud(listing) != null) {
             accommodations.upsert(listing.copy(syncState = 2))
@@ -92,9 +93,18 @@ class Repository(private val db: AppDatabase) {
         return stableId
     }
 
+    suspend fun updateListing(id: Long, price: Int, description: String, phone: String, available: Boolean) {
+        val listing = accommodations.getById(id) ?: return
+        if (!listing.isUserAdded || listing.ownerId.isBlank() || listing.ownerId != FirebaseAuth.getInstance().currentUser?.uid) return
+        val updated = listing.copy(pricePerYear = price, description = description, caretakerPhone = phone, isAvailable = available, syncState = 1)
+        accommodations.upsert(updated)
+        if (cloudRepo.publishToCloud(updated) != null) accommodations.upsert(updated.copy(syncState = 2))
+    }
+
     /** Deletes an accommodation listing from the database. */
     suspend fun delete(id: Long) {
         val listing = accommodations.getById(id) ?: return
+        if (!listing.isUserAdded || listing.ownerId.isBlank() || listing.ownerId != FirebaseAuth.getInstance().currentUser?.uid) return
         if (!listing.isUserAdded) {
             accommodations.delete(id)
             return
@@ -133,6 +143,7 @@ class Repository(private val db: AppDatabase) {
     /** Retry queued writes after reconnect, using deterministic Firestore IDs. */
     suspend fun retryPending() {
         for (item in accommodations.getPending()) {
+            if (item.ownerId.isBlank() || item.ownerId != FirebaseAuth.getInstance().currentUser?.uid) continue
             if (item.syncState == 3) {
                 if (cloudRepo.deleteFromCloud(item.id)) accommodations.delete(item.id)
             } else if (item.syncState == 1) {
