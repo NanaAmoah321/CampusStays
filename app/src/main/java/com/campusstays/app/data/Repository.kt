@@ -114,7 +114,9 @@ class Repository(private val db: AppDatabase) {
     }
 
     /** Merge cloud listings into Room, preserving per-device saved state and local photo references. */
-    suspend fun syncFromCloud() {
+    suspend fun syncFromCloud(onNewListing: (Accommodation) -> Unit = {}) {
+        val seen = mutableSetOf<Long>()
+        var initialized = false
         // Start with a complete server snapshot so an empty offline cache cannot
         // accidentally be interpreted as a deletion of all local listings.
         cloudRepo.observeCloudAccommodations().collect { (remote, isServerSnapshot) ->
@@ -132,6 +134,16 @@ class Repository(private val db: AppDatabase) {
             }
             if (isServerSnapshot) {
                 val remoteIds = remote.filter { it.isUserAdded }.map { it.id }.toSet()
+                val profile = profiles.get()
+                val uid = FirebaseAuth.getInstance().currentUser?.uid
+                if (initialized && uid != null && profile?.newListingAlerts == true) {
+                    remote.filter { it.id > 0 && it.id !in seen && it.isUserAdded &&
+                        it.isAvailable && it.ownerId.isNotBlank() && it.ownerId != uid &&
+                        it.campus.equals(profile.campus, ignoreCase = true) }
+                        .forEach { onNewListing(it) }
+                }
+                seen.addAll(remoteIds)
+                initialized = true
                 for (id in accommodations.getSyncedIds()) {
                     if (id !in remoteIds) accommodations.delete(id)
                 }

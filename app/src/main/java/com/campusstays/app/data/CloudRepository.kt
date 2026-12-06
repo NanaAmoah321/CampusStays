@@ -99,7 +99,7 @@ class CloudRepository(private val db: AppDatabase) {
      * Listens to real-time changes in Firebase Firestore and updates local Room database cache.
      */
     fun observeCloudAccommodations(): Flow<Pair<List<Accommodation>, Boolean>> = callbackFlow {
-        val listener = accommodationsCollection.addSnapshotListener { snapshot, error ->
+        val listener = accommodationsCollection.addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snapshot, error ->
             if (error != null) {
                 Log.e("CloudRepository", "Firestore snapshot listener error (handled gracefully)", error)
                 trySend(emptyList<Accommodation>() to false)
@@ -108,7 +108,7 @@ class CloudRepository(private val db: AppDatabase) {
 
 
             if (snapshot != null) {
-                val cloudListings = snapshot.documents.mapNotNull { doc ->
+                val cloudListings = snapshot.documents.filter { !it.metadata.hasPendingWrites() }.mapNotNull { doc ->
                     try {
                         Accommodation(
                             id = doc.getLong("id") ?: 0L,
@@ -144,7 +144,7 @@ class CloudRepository(private val db: AppDatabase) {
                         null
                     }
                 }
-                trySend(cloudListings to !snapshot.metadata.isFromCache)
+                trySend(cloudListings to (!snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()))
             }
         }
 
