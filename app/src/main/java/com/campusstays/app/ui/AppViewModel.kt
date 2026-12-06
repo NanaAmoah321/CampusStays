@@ -64,6 +64,7 @@ data class Filters(
     val maxPrice: Int = PRICE_MAX,
     val maxWalkMinutes: Int? = null,
     val facilities: Set<Facility> = emptySet(),
+    val amenityTags: Set<String> = emptySet(),
     val sortBy: SortOption = SortOption.RECOMMENDED,
 ) {
     /** Checks if a given accommodation satisfies the current filter constraints. */
@@ -76,7 +77,20 @@ data class Filters(
         if (types.isNotEmpty() && a.type !in types) return false
         if (a.pricePerYear !in minPrice..maxPrice) return false
         if (maxWalkMinutes != null && a.walkMinutes > maxWalkMinutes) return false
-        return facilities.all { it.isIn(a) }
+        if (!facilities.all { it.isIn(a) }) return false
+
+        for (tag in amenityTags) {
+            val matchesTag = when (tag) {
+                "Wi-Fi" -> a.hasWifi
+                "Self-Contained" -> a.hasOwnBathroom || a.occupancy.contains("own bath", true)
+                "Generator / Power" -> a.hasPower
+                "Under GH₵ 5,000" -> a.pricePerYear < 5000
+                "Single Room" -> a.occupancy.contains("Single", true) || a.type.equals("Studio", true)
+                else -> true
+            }
+            if (!matchesTag) return false
+        }
+        return true
     }
 
     /** Returns count of active filter parameters to display badge indicators. */
@@ -84,7 +98,7 @@ data class Filters(
         get() = (if (campus != null) 1 else 0) +
             (if (types.isNotEmpty()) 1 else 0) +
             (if (minPrice != PRICE_MIN || maxPrice != PRICE_MAX) 1 else 0) +
-            (if (maxWalkMinutes != null) 1 else 0) + facilities.size
+            (if (maxWalkMinutes != null) 1 else 0) + facilities.size + amenityTags.size
 }
 
 /**
@@ -100,6 +114,12 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
     /** Bookmarked/saved accommodations. */
     val saved: StateFlow<List<Accommodation>> =
         repo.saved.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun toggleAmenityTag(tag: String) {
+        val current = _filters.value.amenityTags
+        val updated = if (tag in current) current - tag else current + tag
+        _filters.value = _filters.value.copy(amenityTags = updated)
+    }
 
     /** Active student profile. */
     val profile: StateFlow<UserProfile> =
