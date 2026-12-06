@@ -178,28 +178,6 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
         }
     }
 
-    // Offline Mode / Skip Authentication Handler
-    fun handleOfflineSkip() {
-        scope.launch {
-            val existing = vm.getProfile()
-            val fallbackProfile = UserProfile(
-                id = 1,
-                name = name.trim().ifEmpty { existing?.name ?: "Student" },
-                email = email.trim().ifEmpty { existing?.email ?: "student@campus.edu" },
-                phone = phone.trim().ifEmpty { existing?.phone ?: "024 000 0000" },
-                campus = campus,
-                preferredType = preferredType,
-                lookingFor = year.trim().ifEmpty { existing?.lookingFor ?: "2026/27 Academic Year" },
-                maxBudget = budget.toIntOrNull() ?: existing?.maxBudget ?: 8000,
-                maxWalkMinutes = maxWalk.toIntOrNull() ?: existing?.maxWalkMinutes ?: 15,
-                isOnboarded = true
-            )
-            vm.saveProfile(fallbackProfile)
-            Toast.makeText(context, "Continuing in offline mode!", Toast.LENGTH_SHORT).show()
-            onFinished()
-        }
-    }
-
     // Forgot Password Reset Handler
     fun handleSendPasswordReset() {
         val targetEmail = resetEmail.trim()
@@ -465,7 +443,7 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp)
+                    .padding(horizontal = 24.dp, vertical = 16.dp)
                     .height(52.dp)
             ) {
                 if (isLoading) {
@@ -480,20 +458,6 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
-            }
-
-            // Offline Skip Button
-            TextButton(
-                onClick = { handleOfflineSkip() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = "Continue Offline / Skip Sign-In",
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodyMedium
-                )
             }
         }
     }

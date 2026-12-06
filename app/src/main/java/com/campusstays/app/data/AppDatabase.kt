@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 @Database(
     entities = [Accommodation::class, UserProfile::class, Review::class, RoommatePreference::class],
-    version = 7,
+    version = 6,
     exportSchema = false,
 )
 
@@ -87,18 +87,6 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        /** Creates the recent_searches table. */
-        private val MIGRATION_6_7 = object : Migration(6, 7) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
-                    "CREATE TABLE IF NOT EXISTS `recent_searches` (" +
-                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
-                        "`query` TEXT NOT NULL, " +
-                        "`timestamp` INTEGER NOT NULL)"
-                )
-            }
-        }
-
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -112,7 +100,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "campus_stays.db",
                 )
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build().also { instance = it }
             }
     }

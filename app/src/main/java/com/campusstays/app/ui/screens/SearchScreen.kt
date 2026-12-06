@@ -33,8 +33,8 @@ import com.campusstays.app.ui.components.SelectChip
 /**
  * Search Screen Composable.
  * Provides real-time text query searching, quick filter chips, active filter badge counters,
- * customizable sorting order (Recommended, Rating, Price, Distance), multi-select amenity tags,
- * and persistent recent search history.
+ * customizable sorting order (Recommended, Rating, Price, Distance), multi-select amenity tags.
+
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
