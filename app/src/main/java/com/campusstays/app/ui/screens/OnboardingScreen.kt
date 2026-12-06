@@ -62,6 +62,7 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
 
     // Active authentication mode
     var authMode by remember { mutableStateOf(AuthMode.SIGN_IN) }
+    var signupRole by remember { mutableStateOf("") }
 
     // Credentials & Password visibility
     var email by remember { mutableStateOf("") }
@@ -89,9 +90,9 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
 
     // Form Validation Checks
     val isSignInValid = email.contains("@") && password.isNotBlank()
-    val isSignUpValid = email.contains("@") &&
+    val isSignUpValid = signupRole.isNotBlank() && email.contains("@") &&
             password.length >= 6 &&
-            name.isNotBlank() &&
+            name.isNotBlank() && (signupRole != "caretaker" || phone.isNotBlank()) &&
             campus.isNotBlank() &&
             budget.isNotBlank() && budget.all { it.isDigit() } &&
             maxWalk.isNotBlank() && maxWalk.all { it.isDigit() }
@@ -112,11 +113,15 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                 if (authMode == AuthMode.SIGN_UP) {
                     // Firebase Sign Up
                     auth.createUserWithEmailAndPassword(trimmedEmail, password).await()
+                    vm.chooseRole(signupRole)
 
                     // Save Profile to Room DB with isOnboarded = true
                     val newProfile = UserProfile(
                         id = 1,
                         name = name.trim(),
+                        role = signupRole,
+                        accountUid = auth.currentUser!!.uid,
+                        newListingAlerts = signupRole == "student",
                         email = trimmedEmail,
                         phone = phone.trim().ifEmpty { "024 000 0000" },
                         campus = campus,
@@ -171,6 +176,7 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
             } catch (_: FirebaseNetworkException) {
                 errorMessage = "Network error. Please check your connection and try again."
             } catch (e: Exception) {
+                FirebaseAuth.getInstance().signOut()
                 errorMessage = e.localizedMessage ?: "Authentication failed. Please try again."
             } finally {
                 isLoading = false
@@ -242,7 +248,7 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                     text = if (authMode == AuthMode.SIGN_IN)
                         "Sign in to access your saved hostels, preferences, and recommendations."
                     else
-                        "Create an account and tell us about yourself to get personalized student housing recommendations.",
+                        "Choose your account type to get started.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -275,12 +281,27 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
 
                 Spacer(Modifier.height(4.dp))
 
+                if (authMode == AuthMode.SIGN_UP) {
+                    SectionLabel("Account type")
+                    listOf("student" to "Find accommodation and roommates", "caretaker" to "Publish and manage accommodation").forEach { (type, description) ->
+                        OutlinedCard(onClick = { signupRole = type }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = if (signupRole == type) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = signupRole == type, onClick = { signupRole = type })
+                                Column {
+                                    Text(if (type == "student") "I'm a Student" else "I'm a Caretaker", fontWeight = FontWeight.Bold)
+                                    Text(description, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (authMode == AuthMode.SIGN_IN || signupRole.isNotBlank()) {
                 // Credentials Fields (Email & Password - Common to both modes)
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
-                    label = { Text("Student Email") },
-                    placeholder = { Text("student@university.edu.gh") },
+                    label = { Text("Email") },
+                    placeholder = { Text("you@example.com") },
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Outlined.Mail, contentDescription = null) },
                     shape = RoundedCornerShape(12.dp),
@@ -362,6 +383,7 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                     )
 
                     Spacer(Modifier.height(4.dp))
+                    if (signupRole == "student") {
                     SectionLabel("School & Housing Preferences")
 
                     Text(
@@ -419,6 +441,8 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                     )
                 }
 
+                }
+                }
                 // Error Feedback Banner
                 if (errorMessage != null) {
                     Card(
@@ -479,8 +503,8 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                     OutlinedTextField(
                         value = resetEmail,
                         onValueChange = { resetEmail = it },
-                        label = { Text("Student Email") },
-                        placeholder = { Text("student@university.edu.gh") },
+                        label = { Text("Email") },
+                        placeholder = { Text("you@example.com") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         shape = RoundedCornerShape(12.dp),
