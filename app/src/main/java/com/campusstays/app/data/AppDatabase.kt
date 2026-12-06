@@ -17,8 +17,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * incremented database version to 6, with MIGRATION_5_6 creating the new table.
  */
 @Database(
-    entities = [Accommodation::class, UserProfile::class, Review::class, RoommatePreference::class],
-    version = 6,
+    entities = [Accommodation::class, UserProfile::class, Review::class, RoommatePreference::class, RecentSearch::class],
+    version = 7,
     exportSchema = false,
 )
 
@@ -37,6 +37,9 @@ abstract class AppDatabase : RoomDatabase() {
 
     /** Data Access Object for roommate preference queries (Roommate Finder). */
     abstract fun roommateDao(): RoommateDao
+
+    /** Data Access Object for recent search history queries. */
+    abstract fun recentSearchDao(): RecentSearchDao
 
     companion object {
         /** Preserve version-3 listings while adding the photo resource column introduced in v4. */
@@ -87,6 +90,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Creates the recent_searches table. */
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `recent_searches` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`query` TEXT NOT NULL, " +
+                        "`timestamp` INTEGER NOT NULL)"
+                )
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -100,7 +115,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "campus_stays.db",
                 )
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build().also { instance = it }
             }
     }

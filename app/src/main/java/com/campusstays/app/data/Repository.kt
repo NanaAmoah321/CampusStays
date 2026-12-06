@@ -23,6 +23,26 @@ class Repository(private val db: AppDatabase) {
     /** Reactive stream of the student's roommate preferences. */
     val roommatePreference: Flow<RoommatePreference?> = roommates.observe()
 
+    // Recent Search History database access
+    private val recentSearchesDao = db.recentSearchDao()
+
+    /** Reactive stream of recent search history. */
+    val recentSearches: Flow<List<RecentSearch>> = recentSearchesDao.observeRecentSearches()
+
+    /** Inserts a search query into history, ensuring duplicates are removed and timestamp is updated. */
+    suspend fun insertSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isNotBlank()) {
+            db.withTransaction {
+                recentSearchesDao.deleteQuery(trimmed)
+                recentSearchesDao.insertSearchEntity(RecentSearch(query = trimmed, timestamp = System.currentTimeMillis()))
+            }
+        }
+    }
+
+    /** Deletes a search query from history by ID. */
+    suspend fun deleteSearch(id: Long) = recentSearchesDao.deleteSearch(id)
+
     /** Saves the student's roommate preferences. */
     suspend fun saveRoommatePreference(preference: RoommatePreference) = roommates.upsert(preference)
 

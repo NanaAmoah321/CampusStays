@@ -75,3 +75,14 @@ data class Review(
     val comment: String,                              // Written review comment / feedback
     val createdAt: Long = System.currentTimeMillis(), // Timestamp of review submission
 )
+
+/**
+ * Entity representing a recent search query entered by the student.
+ * Persisted in the "recent_searches" table in Room SQLite DB.
+ */
+@Entity(tableName = "recent_searches")
+data class RecentSearch(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val query: String,
+    val timestamp: Long = System.currentTimeMillis(),
+)
