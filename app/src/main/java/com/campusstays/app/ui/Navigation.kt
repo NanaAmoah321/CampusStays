@@ -1,6 +1,7 @@
 package com.campusstays.app.ui
 
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -14,6 +15,9 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,7 +58,30 @@ private fun NavHostController.switchTab(route: String) = navigate(route) {
  */
 @Composable
 fun CampusStaysNavHost(vm: AppViewModel) {
-    val nav = rememberNavController()
+    var authenticating by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(FirebaseAuth.getInstance().currentUser == null) }
+    val auth = FirebaseAuth.getInstance()
+    var uid by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(auth.currentUser?.uid) }
+    androidx.compose.runtime.DisposableEffect(auth) {
+        val listener = FirebaseAuth.AuthStateListener { uid = it.currentUser?.uid }
+        auth.addAuthStateListener(listener)
+        onDispose { auth.removeAuthStateListener(listener) }
+    }
+    if (uid == null || authenticating) {
+        OnboardingScreen(vm, onFinished = { authenticating = false })
+        return
+    }
+    val nav = androidx.compose.runtime.key(uid) { rememberNavController() }
+    var resolved by androidx.compose.runtime.remember(uid) { androidx.compose.runtime.mutableStateOf(false) }
+    var role by androidx.compose.runtime.remember(uid) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var error by androidx.compose.runtime.remember(uid) { androidx.compose.runtime.mutableStateOf("") }
+    var retry by androidx.compose.runtime.remember(uid) { androidx.compose.runtime.mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(uid, retry) {
+        if (uid != null) {
+            resolved = false
+            try { role = vm.resolveRole(); resolved = true; error = "" }
+            catch (e: Exception) { error = "Could not load account role. Check your connection and retry." }
+        }
+    }
     val profile by vm.profile.collectAsStateWithLifecycle()
     val compareList by vm.compareList.collectAsStateWithLifecycle()
     val backStack by nav.currentBackStackEntryAsState()
@@ -62,8 +89,25 @@ fun CampusStaysNavHost(vm: AppViewModel) {
     val showBar = TABS.any { it.route == currentRoute }
     val showCompareBar = compareList.size in 2..3 && currentRoute != "compare"
 
-    val isFirebaseAuthenticated = FirebaseAuth.getInstance().currentUser != null
-    val startDest = if (!profile.isOnboarded && !isFirebaseAuthenticated) "onboarding" else "home"
+    if (uid != null && (!resolved || role !in listOf("student", "caretaker"))) {
+        val scope = rememberCoroutineScope()
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
+            if (!resolved) {
+                if (error.isEmpty()) CircularProgressIndicator()
+                else { Text(error); Button(onClick = { retry++ }) { Text("Retry") } }
+            } else {
+                Text("How will you use CampusStays?", style = MaterialTheme.typography.headlineSmall)
+                Text("Choose your account type.")
+                Button(onClick = { scope.launch { try { role = vm.chooseRole("student") } catch (e: Exception) { error = "Could not save role. Please retry." } } }) { Text("I'm a Student") }
+                Button(onClick = { scope.launch { try { role = vm.chooseRole("caretaker") } catch (e: Exception) { error = "Could not save role. Please retry." } } }) { Text("I'm a Caretaker") }
+                if (error.isNotEmpty()) Text(error)
+            }
+            TextButton(onClick = { vm.logOut() }) { Text("Sign out") }
+        }
+        return
+    }
+    val isFirebaseAuthenticated = uid != null
+    val startDest = if (!isFirebaseAuthenticated) "onboarding" else if (role == "caretaker") "caretaker" else "home"
 
     // Main Scaffold with Bottom Navigation Bar
     Scaffold(
@@ -159,8 +203,8 @@ fun CampusStaysNavHost(vm: AppViewModel) {
             }
             
             // Add New Accommodation Listing Route
-            composable("caretaker") { CaretakerDashboardScreen(vm, onBack = { nav.popBackStack() }, onAdd = { nav.navigate("add") }, onOpen = { nav.navigate("details/$it") }) }
-            composable("add") { AddListingScreen(vm, onDone = { nav.popBackStack() }) }
+            composable("caretaker") { if (role == "caretaker") CaretakerDashboardScreen(vm, onBack = { nav.navigate("profile") }, onAdd = { nav.navigate("add") }, onOpen = { nav.navigate("details/$it") }) }
+            composable("add") { if (role == "caretaker") AddListingScreen(vm, onDone = { nav.popBackStack() }) }
 
             // Accommodation Comparison Route
             composable("compare") {

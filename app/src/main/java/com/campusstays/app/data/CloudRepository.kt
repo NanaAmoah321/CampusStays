@@ -16,6 +16,20 @@ class CloudRepository(private val db: AppDatabase) {
 
     private val firestore = FirebaseFirestore.getInstance()
     private val accommodationsCollection = firestore.collection("accommodations")
+    suspend fun accountRole(uid: String): String? =
+        firestore.collection("account_roles").document(uid).get(com.google.firebase.firestore.Source.SERVER).await().getString("role")
+
+    suspend fun createAccountRole(uid: String, role: String): String {
+        val ref = firestore.collection("account_roles").document(uid)
+        return firestore.runTransaction { tx ->
+            val existing = tx.get(ref).getString("role")
+            if (existing != null) existing else {
+                tx.set(ref, mapOf("role" to role))
+                role
+            }
+        }.await()
+    }
+
     private val fcmTokensCollection = firestore.collection("fcm_tokens")
 
     /**
