@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * incremented database version to 6, with MIGRATION_5_6 creating the new table.
  */
 @Database(
-    entities = [Accommodation::class, UserProfile::class, Review::class, RoommatePreference::class, RecentSearch::class],
+    entities = [Accommodation::class, UserProfile::class, Review::class, RoommatePreference::class],
     version = 7,
     exportSchema = false,
 )
@@ -37,9 +37,6 @@ abstract class AppDatabase : RoomDatabase() {
 
     /** Data Access Object for roommate preference queries (Roommate Finder). */
     abstract fun roommateDao(): RoommateDao
-
-    /** Data Access Object for recent search history queries. */
-    abstract fun recentSearchDao(): RecentSearchDao
 
     companion object {
         /** Preserve version-3 listings while adding the photo resource column introduced in v4. */

@@ -1,6 +1,5 @@
 package com.campusstays.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -13,8 +12,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
@@ -42,12 +39,11 @@ import com.campusstays.app.ui.components.SelectChip
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(vm: AppViewModel, onOpen: (Long) -> Unit, onFilters: () -> Unit, focusSearch: Boolean) {
-    // Observe state flows for active filters, search results, student profile, and recent searches
+    // Observe state flows for active filters, search results, student profile
     val filters by vm.filters.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val compareList by vm.compareList.collectAsStateWithLifecycle()
-    val recentSearches by vm.recentSearches.collectAsStateWithLifecycle()
     
     // Focus Requester to automatically focus search input field when opened from search icon
     val focus = remember { FocusRequester() }
@@ -97,9 +93,7 @@ fun SearchScreen(vm: AppViewModel, onOpen: (Long) -> Unit, onFilters: () -> Unit
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(
                     onSearch = {
-                        if (filters.query.isNotBlank()) {
-                            vm.insertSearch(filters.query)
-                        }
+                        // Search action
                     }
                 ),
                 modifier = Modifier
@@ -116,50 +110,6 @@ fun SearchScreen(vm: AppViewModel, onOpen: (Long) -> Unit, onFilters: () -> Unit
                     Icon(Icons.Outlined.Tune, "Filters")
                 }
             }
-        }
-
-        // Section 3: Recent Searches Section (Displayed when focused or query is empty)
-        if ((isFocused || filters.query.isEmpty()) && recentSearches.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.History, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(6.dp))
-                Text("Recent Searches", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                recentSearches.forEach { pastSearch ->
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
-                        modifier = Modifier.clickable {
-                            vm.setQuery(pastSearch.query)
-                            vm.insertSearch(pastSearch.query)
-                        }
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.width(6.dp))
-                            Text(pastSearch.query, style = MaterialTheme.typography.bodyMedium)
-                            Spacer(Modifier.width(6.dp))
-                            IconButton(
-                                onClick = { vm.deleteRecentSearch(pastSearch.id) },
-                                modifier = Modifier.size(18.dp)
-                            ) {
-                                Icon(Icons.Outlined.Close, "Delete", modifier = Modifier.size(12.dp))
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
         }
 
         // Section 4: Result Count Header & Sort Dropdown Selector

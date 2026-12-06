@@ -115,20 +115,6 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
     val saved: StateFlow<List<Accommodation>> =
         repo.saved.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Recent search history. */
-    val recentSearches: StateFlow<List<com.campusstays.app.data.RecentSearch>> =
-        repo.recentSearches.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    fun insertSearch(query: String) {
-        if (query.isNotBlank()) {
-            viewModelScope.launch { repo.insertSearch(query) }
-        }
-    }
-
-    fun deleteRecentSearch(id: Long) {
-        viewModelScope.launch { repo.deleteSearch(id) }
-    }
-
     fun toggleAmenityTag(tag: String) {
         val current = _filters.value.amenityTags
         val updated = if (tag in current) current - tag else current + tag

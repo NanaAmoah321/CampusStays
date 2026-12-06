@@ -153,23 +153,3 @@ interface ReviewDao {
     @Query("SELECT COUNT(*) FROM reviews")
     suspend fun count(): Int
 }
-
-/**
- * Data Access Object (DAO) for recent search history queries in Room DB.
- */
-@Dao
-interface RecentSearchDao {
-
-    /** Observes recent searches ordered by timestamp (newest first). */
-    @Query("SELECT * FROM recent_searches ORDER BY timestamp DESC")
-    fun observeRecentSearches(): Flow<List<RecentSearch>>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertSearchEntity(search: RecentSearch)
-
-    @Query("DELETE FROM recent_searches WHERE id = :id")
-    suspend fun deleteSearch(id: Long)
-
-    @Query("DELETE FROM recent_searches WHERE query = :query")
-    suspend fun deleteQuery(query: String)
-}
