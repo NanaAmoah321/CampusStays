@@ -4,16 +4,21 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * Main Room Database configuration for Campus Stays.
- * Stores accommodation listings, student profile, and student reviews locally in SQLite ("campus_stays.db").
+ * Stores accommodation listings, student profile, student reviews and roommate preferences
+ * locally in SQLite ("campus_stays.db").
  *
  * MODIFICATION/ADDITION: Added Review::class entity and incremented database version to 3.
+ * MODIFICATION/ADDITION: Added RoommatePreference::class entity (Roommate Finder) and
+ * incremented database version to 6, with MIGRATION_5_6 creating the new table.
  */
 @Database(
     entities = [Accommodation::class, UserProfile::class, Review::class, RoommatePreference::class],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 
@@ -29,9 +34,36 @@ abstract class AppDatabase : RoomDatabase() {
      * MODIFICATION/ADDITION: Abstract getter for ReviewDao to access review queries.
      */
     abstract fun reviewDao(): ReviewDao
+
+    /** Data Access Object for roommate preference queries (Roommate Finder). */
     abstract fun roommateDao(): RoommateDao
 
     companion object {
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accommodations ADD COLUMN syncState INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /** Roommate Finder: creates the roommate_preferences table. */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `roommate_preferences` (" +
+                        "`id` INTEGER NOT NULL, " +
+                        "`lookingForRoommate` INTEGER NOT NULL, " +
+                        "`roomSize` INTEGER NOT NULL, " +
+                        "`myGender` TEXT NOT NULL, " +
+                        "`roommateGender` TEXT NOT NULL, " +
+                        "`studyTime` TEXT NOT NULL, " +
+                        "`noiseLevel` TEXT NOT NULL, " +
+                        "`budgetSplit` TEXT NOT NULL, " +
+                        "`maxShare` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -45,7 +77,8 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "campus_stays.db",
                 )
-                    .fallbackToDestructiveMigration()
+                    // Preserve existing records; unknown versions fail safely.
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
                     .build().also { instance = it }
             }
     }
