@@ -17,8 +17,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * incremented database version to 6, with MIGRATION_5_6 creating the new table.
  */
 @Database(
-    entities = [Accommodation::class, UserProfile::class, Review::class, RoommatePreference::class],
-    version = 9,
+    entities = [Accommodation::class, UserProfile::class, Review::class, RoommatePreference::class, AccountRoleCache::class],
+    version = 10,
     exportSchema = false,
 )
 
@@ -37,6 +37,9 @@ abstract class AppDatabase : RoomDatabase() {
 
     /** Data Access Object for roommate preference queries (Roommate Finder). */
     abstract fun roommateDao(): RoommateDao
+
+    /** UID-keyed cache of roles verified against Firestore. */
+    abstract fun accountRoleCacheDao(): AccountRoleCacheDao
 
     companion object {
         /** Preserve version-3 listings while adding the photo resource column introduced in v4. */
@@ -119,6 +122,25 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS account_role_cache (" +
+                        "uid TEXT NOT NULL, " +
+                        "role TEXT NOT NULL, " +
+                        "cachedAt INTEGER NOT NULL, " +
+                        "PRIMARY KEY(uid))"
+                )
+                // Preserve roles already verified and stored in the existing local profile.
+                db.execSQL(
+                    "INSERT OR REPLACE INTO account_role_cache (uid, role, cachedAt) " +
+                        "SELECT accountUid, role, CAST(strftime('%s','now') AS INTEGER) * 1000 " +
+                        "FROM user_profile WHERE accountUid != '' AND role IN ('student','caretaker')"
+                )
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -132,7 +154,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "campus_stays.db",
                 )
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                     .build().also { instance = it }
             }
     }
