@@ -141,6 +141,12 @@ interface ReviewDao {
     @Insert
     suspend fun insertReview(review: Review): Long
 
+    @Upsert
+    suspend fun upsertReview(review: Review)
+
+    @Upsert
+    suspend fun upsertAllReviews(reviews: List<Review>)
+
     /**
      * MODIFICATION/ADDITION: Inserts a batch list of seed reviews into Room DB.
      */

@@ -4,7 +4,18 @@ import androidx.room.withTransaction
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.onEach
 import kotlin.math.roundToInt
+
+/** State representation of account role resolution process. */
+sealed class RoleResolutionState {
+    object Unauthenticated : RoleResolutionState()
+    data class Resolved(val role: String) : RoleResolutionState()
+    object MissingRole : RoleResolutionState()
+    data class TemporarilyUnavailable(val cause: Exception) : RoleResolutionState()
+}
+
 
 /**
  * Repository layer serving as the single source of truth for the application.
@@ -19,12 +30,31 @@ class Repository(private val db: AppDatabase) {
 
     // Roommate Finder: preferences database access
     private val roommates = db.roommateDao()
+    private val accountRoles = db.accountRoleCacheDao()
 
-    /** Reactive stream of the student's roommate preferences. */
+    /** Reactive stream of the signed-in student's roommate preferences. */
     val roommatePreference: Flow<RoommatePreference?> = roommates.observe()
 
-    /** Saves the student's roommate preferences. */
-    suspend fun saveRoommatePreference(preference: RoommatePreference) = roommates.upsert(preference)
+    /** Live directory of students who opted into roommate discovery. */
+    val roommateProfiles: Flow<List<RoommateProfile>> = cloudRepo.observeRoommateProfiles()
+
+    /** Saves locally and publishes/removes the student's opt-in profile in Firestore. */
+    suspend fun saveRoommatePreference(preference: RoommatePreference) {
+        roommates.upsert(preference)
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        val profile = profiles.get() ?: UserProfile()
+        cloudRepo.publishRoommateProfile(uid, preference, profile)
+    }
+
+    private suspend fun restoreRoommatePreference(uid: String) {
+        try {
+            val remote = cloudRepo.getRoommatePreference(uid)
+            // An absent/uncached remote document must not erase locally saved preferences.
+            if (remote != null) roommates.upsert(remote)
+        } catch (_: Exception) {
+            // Keep local preferences if the device is temporarily offline.
+        }
+    }
 
     /** Reactive stream of all accommodations in the database. */
     val all: Flow<List<Accommodation>> = accommodations.observeAll()
@@ -44,30 +74,35 @@ class Repository(private val db: AppDatabase) {
     /**
      * MODIFICATION/ADDITION: Observes customer reviews for a specific accommodation listing.
      */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun observeReviews(accommodationId: Long): Flow<List<Review>> =
-        reviews.observeReviewsForAccommodation(accommodationId)
+        cloudRepo.observeCloudReviews(accommodationId)
+            .onEach { remote -> if (remote.isNotEmpty()) reviews.upsertAllReviews(remote) }
+            .flatMapLatest { reviews.observeReviewsForAccommodation(accommodationId) }
 
     /**
      * MODIFICATION/ADDITION: Saves a new student review into Room DB and automatically
      * recalculates and updates the accommodation's average rating score and total review count.
      */
     suspend fun addReview(review: Review): Long {
-        val newId = reviews.insertReview(review)
-
-        // Fetch all reviews for this accommodation to compute updated average rating and review count
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: error("Sign in to submit a review")
+        val documentId = uid + "_" + review.createdAt
+        val sharedReview = review.copy(id = stableReviewLocalId(documentId))
+        reviews.upsertReview(sharedReview)
+        val listingBeforeReview = accommodations.getById(review.accommodationId)
+        cloudRepo.publishReview(
+            sharedReview,
+            documentId,
+            listingBeforeReview?.rating ?: 0.0,
+            listingBeforeReview?.reviewCount ?: 0,
+        )
         val allReviews = reviews.getReviewsForAccommodation(review.accommodationId)
         val newCount = allReviews.size
         val avgRating = if (newCount > 0) {
-            val rawAvg = allReviews.map { it.rating }.average()
-            // Round to 1 decimal place (e.g., 4.67 -> 4.7)
-            (rawAvg * 10).roundToInt() / 10.0
-        } else {
-            5.0
-        }
-
-        // Update accommodation record in Room DB with new average rating & count
+            kotlin.math.round(allReviews.map { it.rating }.average() * 10.0) / 10.0
+        } else 5.0
         accommodations.updateRatingAndCount(review.accommodationId, avgRating, newCount)
-        return newId
+        return sharedReview.id
     }
 
     /** Retrieves the current min and max price bounds in the database. */
@@ -81,27 +116,138 @@ class Repository(private val db: AppDatabase) {
     suspend fun setSaved(id: Long, saved: Boolean) = accommodations.setSaved(id, saved)
 
     /** Inserts a new user-added accommodation into local Room DB and syncs to Firebase Firestore cloud. */
-    suspend fun resolveRole(): String? {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return null
-        val p = profiles.get() ?: UserProfile()
-        // Restore the authenticated account from Room without requiring a network request.
-        if (p.accountUid == uid && p.role in listOf("student", "caretaker")) {
-            return p.role
+    suspend fun resolveRole(): RoleResolutionState {
+        val authUser = FirebaseAuth.getInstance().currentUser
+            ?: return RoleResolutionState.Unauthenticated
+        val uid = authUser.uid
+        val p = profiles.get()
+
+        // First use a role previously verified for this exact Firebase UID.
+        val cachedRole = accountRoles.get(uid)?.role
+            ?.takeIf { it in listOf("student", "caretaker") }
+            ?: p?.takeIf {
+                it.accountUid == uid && it.role in listOf("student", "caretaker")
+            }?.role
+
+        if (cachedRole != null) {
+            accountRoles.upsert(AccountRoleCache(uid = uid, role = cachedRole))
+            val activeProfile = p?.takeIf { it.accountUid == uid } ?: UserProfile(
+                id = 1,
+                name = authUser.displayName?.takeIf { it.isNotBlank() }
+                    ?: authUser.email?.substringBefore("@")?.replaceFirstChar { it.titlecase() }
+                    ?: "Student",
+                email = authUser.email.orEmpty(),
+            )
+            if (activeProfile.accountUid != uid || activeProfile.role != cachedRole) {
+                profiles.upsert(
+                    activeProfile.copy(
+                        role = cachedRole,
+                        accountUid = uid,
+                        isOnboarded = true,
+                        newListingAlerts = cachedRole == "student",
+                    )
+                )
+            }
+            return RoleResolutionState.Resolved(cachedRole)
         }
-        val role = cloudRepo.accountRole(uid) ?: cloudRepo.createAccountRole(uid, "student")
-        check(FirebaseAuth.getInstance().currentUser?.uid == uid) { "Account changed" }
-        profiles.upsert(p.copy(role = role.orEmpty(), accountUid = uid))
-        return role
+
+        // No trusted local role exists. Ask Firestore; a network/cache failure is not NotFound.
+        return when (val result = cloudRepo.fetchAccountRole(uid)) {
+            is AccountRoleResult.Found -> {
+                val role = result.role
+                accountRoles.upsert(AccountRoleCache(uid = uid, role = role))
+                val baseProfile = p?.takeIf { it.accountUid == uid } ?: UserProfile(
+                    id = 1,
+                    name = authUser.displayName?.takeIf { it.isNotBlank() }
+                        ?: authUser.email?.substringBefore("@")?.replaceFirstChar { it.titlecase() }
+                        ?: "Student",
+                    email = authUser.email.orEmpty(),
+                )
+                profiles.upsert(
+                    baseProfile.copy(
+                        role = role,
+                        accountUid = uid,
+                        isOnboarded = true,
+                        newListingAlerts = role == "student",
+                    )
+                )
+                RoleResolutionState.Resolved(role)
+            }
+            is AccountRoleResult.NotFound -> RoleResolutionState.MissingRole
+            is AccountRoleResult.Error -> {
+                val profileRole = p?.takeIf {
+                    it.accountUid == uid && it.role in listOf("student", "caretaker")
+                }?.role
+                if (profileRole != null) {
+                    accountRoles.upsert(AccountRoleCache(uid = uid, role = profileRole))
+                    RoleResolutionState.Resolved(profileRole)
+                } else {
+                    RoleResolutionState.TemporarilyUnavailable(result.cause)
+                }
+            }
+        }
     }
 
-    suspend fun chooseRole(role: String): String {
-        require(role in listOf("student", "caretaker"))
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: error("Sign in first")
-        val actual = cloudRepo.createAccountRole(uid, role)
-        val p = profiles.get() ?: UserProfile()
-        profiles.upsert(p.copy(role = actual, accountUid = uid, newListingAlerts = actual == "student"))
-        return actual
+    /** Refresh authoritative role and non-critical account data after the dashboard is available. */
+    suspend fun refreshSignedInAccountData() {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+
+        // Verify a cached role in the background; never delay the initial offline dashboard.
+        when (val remoteRole = cloudRepo.fetchAccountRole(uid)) {
+            is AccountRoleResult.Found -> {
+                accountRoles.upsert(AccountRoleCache(uid = uid, role = remoteRole.role))
+                profiles.get()?.takeIf { it.accountUid == uid }?.let { current ->
+                    if (current.role != remoteRole.role) {
+                        profiles.upsert(
+                            current.copy(
+                                role = remoteRole.role,
+                                newListingAlerts = remoteRole.role == "student"
+                            )
+                        )
+                    }
+                }
+            }
+            is AccountRoleResult.NotFound,
+            is AccountRoleResult.Error -> Unit // Keep the previously verified local role.
+        }
+
+        restoreRoommatePreference(uid)
+        val profile = profiles.get()?.takeIf { it.accountUid == uid } ?: return
+        syncRoommateProfileIfOptedIn(profile)
     }
+
+    /** Publish an opted-in roommate card independently of local profile persistence. */
+    suspend fun syncRoommateProfileIfOptedIn(profile: UserProfile) {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        if (profile.accountUid != uid) return
+        val preference = roommates.get() ?: return
+        if (preference.lookingForRoommate) {
+            cloudRepo.publishRoommateProfile(uid, preference, profile)
+        }
+    }
+
+    suspend fun chooseRole(role: String): RoleCreationResult {
+        require(role in listOf("student", "caretaker"))
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: error("User must be authenticated")
+        val result = cloudRepo.safeCreateAccountRole(uid, role)
+        when (result) {
+            is RoleCreationResult.Success -> {
+                accountRoles.upsert(AccountRoleCache(uid = uid, role = role))
+                val p = profiles.get()?.takeIf { it.accountUid == uid } ?: UserProfile(id = 1)
+                profiles.upsert(p.copy(role = role, accountUid = uid, isOnboarded = true, newListingAlerts = role == "student"))
+            }
+            is RoleCreationResult.AlreadyExists -> {
+                accountRoles.upsert(AccountRoleCache(uid = uid, role = result.existingRole))
+                val p = profiles.get()?.takeIf { it.accountUid == uid } ?: UserProfile(id = 1)
+                profiles.upsert(p.copy(role = result.existingRole, accountUid = uid, isOnboarded = true, newListingAlerts = result.existingRole == "student"))
+            }
+            is RoleCreationResult.Failure -> {
+                // Do not pretend success; return failure to UI for retry option
+            }
+        }
+        return result
+    }
+
 
     private suspend fun canManage(): Boolean {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return false
@@ -152,10 +298,17 @@ class Repository(private val db: AppDatabase) {
         // accidentally be interpreted as a deletion of all local listings.
         cloudRepo.observeCloudAccommodations().collect { (remote, isServerSnapshot) ->
             for (listing in remote) {
-                // Built-in sample hostels already exist in Room with local drawable IDs.
-                // Do not duplicate legacy Firestore sample copies with timestamp IDs.
-                if (listing.id <= 0L || !listing.isUserAdded) continue
+                if (listing.id <= 0L) continue
                 val local = accommodations.getById(listing.id)
+                // Review aggregate-only documents for bundled listings should update their rating
+                // without replacing the locally bundled listing details and drawable references.
+                if (!listing.isUserAdded) {
+                    if (local != null && listing.reviewCount > 0) {
+                        accommodations.updateRatingAndCount(listing.id, listing.rating, listing.reviewCount)
+                    }
+                    continue
+                }
+                // User-created listings are merged from Firestore while preserving device-local bookmarks/photos.
                 if (local?.syncState == 1 || local?.syncState == 3) continue
                 accommodations.upsert(listing.copy(
                     isSaved = local?.isSaved ?: false,
@@ -200,8 +353,10 @@ class Repository(private val db: AppDatabase) {
     /** Fetches the active student profile synchronously from Room DB. */
     suspend fun getProfile(): UserProfile? = profiles.get()
 
-    /** Persists updated student profile details to the database. */
-    suspend fun saveProfile(profile: UserProfile) = profiles.upsert(profile)
+    /** Persist profile details locally; cloud publication is deliberately a separate background operation. */
+    suspend fun saveProfile(profile: UserProfile) {
+        profiles.upsert(profile)
+    }
 
     /** Resets the saved bookmarks, signs out of Firebase, and clears the profile onboarding status. */
     suspend fun logOut() {
@@ -210,6 +365,7 @@ class Repository(private val db: AppDatabase) {
         } catch (_: Exception) {}
         accommodations.clearSaved()
         profiles.upsert(UserProfile(id = 1, isOnboarded = false))
+        roommates.upsert(RoommatePreference())
     }
 
     /** Reconcile bundled listings on every launch, keeping local identities and student data. */
