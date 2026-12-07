@@ -37,6 +37,7 @@ fun RoommateFinderCard(
     vm: AppViewModel,
     listing: Accommodation? = null,
     modifier: Modifier = Modifier,
+    onFindMatches: (() -> Unit)? = null,
 ) {
     val saved by vm.roommatePreference.collectAsStateWithLifecycle()
     // "draft" holds edits until the student taps Save
@@ -116,6 +117,14 @@ fun RoommateFinderCard(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+
+            if (draft.lookingForRoommate && !changed && onFindMatches != null) {
+                OutlinedButton(
+                    onClick = onFindMatches,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                ) { Text("Discover compatible roommates") }
             }
 
             if (draft.lookingForRoommate || changed) {

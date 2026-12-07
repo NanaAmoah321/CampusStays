@@ -1,5 +1,6 @@
 package com.campusstays.app.ui.screens
 
+import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -37,6 +38,9 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import kotlinx.coroutines.withTimeout
+
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.util.Locale
@@ -62,6 +66,7 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
 
     // Active authentication mode
     var authMode by remember { mutableStateOf(AuthMode.SIGN_IN) }
+    var signupRole by remember { mutableStateOf("") }
 
     // Credentials & Password visibility
     var email by remember { mutableStateOf("") }
@@ -89,9 +94,9 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
 
     // Form Validation Checks
     val isSignInValid = email.contains("@") && password.isNotBlank()
-    val isSignUpValid = email.contains("@") &&
+    val isSignUpValid = signupRole.isNotBlank() && email.contains("@") &&
             password.length >= 6 &&
-            name.isNotBlank() &&
+            name.isNotBlank() && (signupRole != "caretaker" || phone.isNotBlank()) &&
             campus.isNotBlank() &&
             budget.isNotBlank() && budget.all { it.isDigit() } &&
             maxWalk.isNotBlank() && maxWalk.all { it.isDigit() }
@@ -105,18 +110,34 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
         errorMessage = null
 
         scope.launch {
+            var firebaseAuthSucceeded = false
+            val trimmedEmail = email.trim().replace(",", ".")
+            val submittingMode = authMode
+            val requestedRole = signupRole
+
             try {
                 val auth = FirebaseAuth.getInstance()
-                val trimmedEmail = email.trim()
 
-                if (authMode == AuthMode.SIGN_UP) {
-                    // Firebase Sign Up
-                    auth.createUserWithEmailAndPassword(trimmedEmail, password).await()
+                // Only the Firebase credential request is time-limited. Local Room writes
+                // and background cloud synchronization must not be part of this timeout.
+                val authenticatedUser = withTimeout(15_000L) {
+                    if (submittingMode == AuthMode.SIGN_UP) {
+                        auth.createUserWithEmailAndPassword(trimmedEmail, password).await().user
+                    } else {
+                        auth.signInWithEmailAndPassword(trimmedEmail, password).await().user
+                    }
+                } ?: throw IllegalStateException("Firebase did not return an authenticated user")
 
-                    // Save Profile to Room DB with isOnboarded = true
+                firebaseAuthSucceeded = true
+                val uid = authenticatedUser.uid
+
+                if (submittingMode == AuthMode.SIGN_UP) {
                     val newProfile = UserProfile(
                         id = 1,
-                        name = name.trim(),
+                        name = name.trim().ifEmpty { trimmedEmail.substringBefore("@") },
+                        role = requestedRole,
+                        accountUid = uid,
+                        newListingAlerts = requestedRole == "student",
                         email = trimmedEmail,
                         phone = phone.trim().ifEmpty { "024 000 0000" },
                         campus = campus,
@@ -127,56 +148,80 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                         isOnboarded = true
                     )
                     vm.saveProfile(newProfile)
-                    Toast.makeText(context, "Account created! Welcome, ${newProfile.name}!", Toast.LENGTH_SHORT).show()
-                    onFinished()
+
+                    when (val roleResult = vm.chooseRole(requestedRole)) {
+                        is com.campusstays.app.data.RoleCreationResult.Success ->
+                            Log.i("CampusStaysAuth", "New account role saved for UID $uid")
+                        is com.campusstays.app.data.RoleCreationResult.AlreadyExists ->
+                            Log.i("CampusStaysAuth", "Existing server role preserved: ${roleResult.existingRole}")
+                        is com.campusstays.app.data.RoleCreationResult.Failure ->
+                            Log.e("CampusStaysAuth", "Account created but role setup needs retry", roleResult.cause)
+                    }
+                    Toast.makeText(context, "Welcome, ${newProfile.name}!", Toast.LENGTH_SHORT).show()
                 } else {
-                    // Firebase Sign In
-                    val authResult = auth.signInWithEmailAndPassword(trimmedEmail, password).await()
-                    val user = authResult.user
-
-                    // Check if a local user_profile record exists for this email
                     val existing = vm.getProfile()
-                    val isSameEmail = existing != null && existing.email.equals(trimmedEmail, ignoreCase = true)
-
-                    if (existing != null && isSameEmail && existing.isOnboarded) {
-                        vm.saveProfile(existing.copy(isOnboarded = true))
-                    } else {
-                        val displayName = user?.displayName?.ifBlank { null }
+                    val sameUidProfile = existing?.takeIf { it.accountUid == uid }
+                    val sameEmailProfile = existing?.takeIf {
+                        it.email.equals(trimmedEmail, ignoreCase = true)
+                    }
+                    val profileToSave = sameUidProfile?.copy(
+                        email = trimmedEmail,
+                        isOnboarded = true
+                    ) ?: UserProfile(
+                        id = 1,
+                        name = authenticatedUser.displayName?.takeIf { it.isNotBlank() }
                             ?: trimmedEmail.substringBefore("@").replaceFirstChar {
                                 if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString()
-                            }
-                        val fallbackProfile = UserProfile(
-                            id = 1,
-                            name = displayName,
-                            email = trimmedEmail,
-                            phone = existing?.phone ?: "024 000 0000",
-                            campus = existing?.campus ?: UNIVERSITIES.first(),
-                            preferredType = existing?.preferredType ?: "Hostel",
-                            lookingFor = existing?.lookingFor ?: "2026/27 Academic Year",
-                            maxBudget = existing?.maxBudget ?: 8000,
-                            maxWalkMinutes = existing?.maxWalkMinutes ?: 15,
-                            isOnboarded = true
-                        )
-                        vm.saveProfile(fallbackProfile)
-                    }
+                            },
+                        email = trimmedEmail,
+                        phone = sameEmailProfile?.phone ?: "024 000 0000",
+                        campus = sameEmailProfile?.campus ?: UNIVERSITIES.first(),
+                        preferredType = sameEmailProfile?.preferredType ?: "Hostel",
+                        lookingFor = sameEmailProfile?.lookingFor ?: "2026/27 Academic Year",
+                        maxBudget = sameEmailProfile?.maxBudget ?: 8000,
+                        maxWalkMinutes = sameEmailProfile?.maxWalkMinutes ?: 15,
+                        role = "",
+                        accountUid = uid,
+                        isOnboarded = true
+                    )
+                    vm.saveProfile(profileToSave)
                     Toast.makeText(context, "Welcome back!", Toast.LENGTH_SHORT).show()
-                    onFinished()
                 }
-            } catch (_: FirebaseAuthInvalidUserException) {
+
+                onFinished()
+            } catch (e: TimeoutCancellationException) {
+                Log.w("CampusStaysAuth", "Firebase authentication request timed out", e)
+                errorMessage = "Couldn't reach Firebase. Check your internet connection and try again. Previously signed-in users can reopen the app to restore their session."
+            } catch (e: FirebaseAuthInvalidUserException) {
+                Log.w("CampusStaysAuth", "Sign-in rejected: account does not exist", e)
                 errorMessage = "No account found with this email address. Please sign up."
-            } catch (_: FirebaseAuthInvalidCredentialsException) {
+            } catch (e: FirebaseAuthInvalidCredentialsException) {
+                Log.w("CampusStaysAuth", "Authentication rejected: invalid credentials", e)
                 errorMessage = "Invalid credentials. Please check your password or email."
-            } catch (_: FirebaseAuthUserCollisionException) {
+            } catch (e: FirebaseAuthUserCollisionException) {
+                Log.w("CampusStaysAuth", "Sign-up rejected: email is already in use", e)
                 errorMessage = "An account with this email already exists. Please sign in."
-            } catch (_: FirebaseNetworkException) {
-                errorMessage = "Network error. Please check your connection and try again."
+            } catch (e: FirebaseNetworkException) {
+                Log.w("CampusStaysAuth", "Firebase authentication requires an internet connection", e)
+                errorMessage = "An internet connection is required for this sign-in or registration. If you already have an active session on this device, close and reopen CampusStays to restore it."
             } catch (e: Exception) {
-                errorMessage = e.localizedMessage ?: "Authentication failed. Please try again."
+                Log.e("CampusStaysAuth", "Authentication/account setup failed", e)
+                if (firebaseAuthSucceeded && FirebaseAuth.getInstance().currentUser != null) {
+                    Toast.makeText(
+                        context,
+                        "Your account is authenticated. Some profile setup needs retrying.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    onFinished()
+                } else {
+                    errorMessage = e.localizedMessage ?: "Authentication failed. Please try again."
+                }
             } finally {
                 isLoading = false
             }
         }
     }
+
 
     // Forgot Password Reset Handler
     fun handleSendPasswordReset() {
@@ -242,7 +287,7 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                     text = if (authMode == AuthMode.SIGN_IN)
                         "Sign in to access your saved hostels, preferences, and recommendations."
                     else
-                        "Create an account and tell us about yourself to get personalized student housing recommendations.",
+                        "Choose your account type to get started.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -275,12 +320,27 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
 
                 Spacer(Modifier.height(4.dp))
 
+                if (authMode == AuthMode.SIGN_UP) {
+                    SectionLabel("Account type")
+                    listOf("student" to "Find accommodation and roommates", "caretaker" to "Publish and manage accommodation").forEach { (type, description) ->
+                        OutlinedCard(onClick = { signupRole = type }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = if (signupRole == type) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = signupRole == type, onClick = { signupRole = type })
+                                Column {
+                                    Text(if (type == "student") "I'm a Student" else "I'm a Caretaker", fontWeight = FontWeight.Bold)
+                                    Text(description, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (authMode == AuthMode.SIGN_IN || signupRole.isNotBlank()) {
                 // Credentials Fields (Email & Password - Common to both modes)
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
-                    label = { Text("Student Email") },
-                    placeholder = { Text("student@university.edu.gh") },
+                    label = { Text("Email") },
+                    placeholder = { Text("you@example.com") },
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Outlined.Mail, contentDescription = null) },
                     shape = RoundedCornerShape(12.dp),
@@ -362,6 +422,7 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                     )
 
                     Spacer(Modifier.height(4.dp))
+                    if (signupRole == "student") {
                     SectionLabel("School & Housing Preferences")
 
                     Text(
@@ -419,6 +480,8 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                     )
                 }
 
+                }
+                }
                 // Error Feedback Banner
                 if (errorMessage != null) {
                     Card(
@@ -479,8 +542,8 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                     OutlinedTextField(
                         value = resetEmail,
                         onValueChange = { resetEmail = it },
-                        label = { Text("Student Email") },
-                        placeholder = { Text("student@university.edu.gh") },
+                        label = { Text("Email") },
+                        placeholder = { Text("you@example.com") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         shape = RoundedCornerShape(12.dp),

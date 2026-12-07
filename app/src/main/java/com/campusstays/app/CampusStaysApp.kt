@@ -1,6 +1,10 @@
 package com.campusstays.app
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Build
 import com.campusstays.app.data.AppDatabase
 import com.campusstays.app.data.Repository
 import com.campusstays.app.notifications.NotificationHelper
@@ -21,6 +25,7 @@ class CampusStaysApp : Application() {
 
     /** Application coroutine scope bound to I/O thread. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var hasValidatedInternet = false
 
     override fun onCreate() {
         super.onCreate()
@@ -30,10 +35,45 @@ class CampusStaysApp : Application() {
         // Create notification channel for listing alerts
         NotificationHelper.createNotificationChannel(this)
 
+        // Retry queued cloud work when Android reports a validated internet connection.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val connectivity = getSystemService(ConnectivityManager::class.java)
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                    val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    if (validated && !hasValidatedInternet) {
+                        hasValidatedInternet = true
+                        appScope.launch {
+                            runCatching { repository.retryPending() }
+                            runCatching { repository.refreshSignedInAccountData() }
+                        }
+                    } else if (!validated) {
+                        hasValidatedInternet = false
+                    }
+                }
+
+                override fun onLost(network: Network) {
+                    hasValidatedInternet = false
+                }
+            }
+            runCatching { connectivity.registerDefaultNetworkCallback(callback) }
+        }
+
+
         // Pre-populate sample listings if database is empty on first launch
         appScope.launch {
             runCatching { repository.seedIfEmpty() }
-            runCatching { repository.syncFromCloud() }
+            runCatching {
+                repository.syncFromCloud { listing ->
+                    NotificationHelper.showNotification(
+                        context = this@CampusStaysApp,
+                        title = "New accommodation available!",
+                        body = "${listing.name} - GH\u20B5 ${listing.pricePerYear}/year - ${listing.campus}",
+                        notificationId = listing.id.hashCode(),
+                    )
+                }
+            }
 
             // Subscribe to notification topics if enabled
             val profile = repository.getProfile()

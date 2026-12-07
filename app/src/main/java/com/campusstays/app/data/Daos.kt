@@ -2,6 +2,7 @@ package com.campusstays.app.data
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -139,6 +140,12 @@ interface ReviewDao {
      */
     @Insert
     suspend fun insertReview(review: Review): Long
+
+    @Upsert
+    suspend fun upsertReview(review: Review)
+
+    @Upsert
+    suspend fun upsertAllReviews(reviews: List<Review>)
 
     /**
      * MODIFICATION/ADDITION: Inserts a batch list of seed reviews into Room DB.

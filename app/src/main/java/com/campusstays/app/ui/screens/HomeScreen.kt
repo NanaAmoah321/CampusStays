@@ -67,9 +67,10 @@ fun HomeScreen(
     val selectedType = CATEGORIES.first { it.first == category }.second
     
     // Filter accommodations for the active student campus (or fallback to all if none found)
-    val campusAccommodations = all.filter {
+    val available = all.filter { it.isAvailable && it.syncState != 3 }
+    val campusAccommodations = available.filter {
         it.campus.equals(profile.campus, ignoreCase = true) || it.campus.contains(profile.campus, ignoreCase = true)
-    }.ifEmpty { all }
+    }.ifEmpty { available }
 
     // Filter visible items by housing type
     val visible = campusAccommodations.filter { selectedType == null || it.type == selectedType }

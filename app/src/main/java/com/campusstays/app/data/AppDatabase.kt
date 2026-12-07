@@ -17,8 +17,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * incremented database version to 6, with MIGRATION_5_6 creating the new table.
  */
 @Database(
-    entities = [Accommodation::class, UserProfile::class, Review::class, RoommatePreference::class],
-    version = 6,
+    entities = [Accommodation::class, UserProfile::class, Review::class, RoommatePreference::class, AccountRoleCache::class],
+    version = 10,
     exportSchema = false,
 )
 
@@ -37,6 +37,9 @@ abstract class AppDatabase : RoomDatabase() {
 
     /** Data Access Object for roommate preference queries (Roommate Finder). */
     abstract fun roommateDao(): RoommateDao
+
+    /** UID-keyed cache of roles verified against Firestore. */
+    abstract fun accountRoleCacheDao(): AccountRoleCacheDao
 
     companion object {
         /** Preserve version-3 listings while adding the photo resource column introduced in v4. */
@@ -87,6 +90,57 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accommodations ADD COLUMN ownerId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE accommodations ADD COLUMN isAvailable INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
+        // Version 7 existed in two development variants. Preserve both databases.
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val columns = mutableSetOf<String>()
+                db.query("PRAGMA table_info(accommodations)").use { cursor ->
+                    val index = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) columns.add(cursor.getString(index))
+                }
+                if ("ownerId" !in columns) {
+                    db.execSQL("ALTER TABLE accommodations ADD COLUMN ownerId TEXT NOT NULL DEFAULT ''")
+                }
+                if ("isAvailable" !in columns) {
+                    db.execSQL("ALTER TABLE accommodations ADD COLUMN isAvailable INTEGER NOT NULL DEFAULT 1")
+                }
+                db.execSQL("DROP TABLE IF EXISTS recent_searches")
+            }
+        }
+
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN role TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN accountUid TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS account_role_cache (" +
+                        "uid TEXT NOT NULL, " +
+                        "role TEXT NOT NULL, " +
+                        "cachedAt INTEGER NOT NULL, " +
+                        "PRIMARY KEY(uid))"
+                )
+                // Preserve roles already verified and stored in the existing local profile.
+                db.execSQL(
+                    "INSERT OR REPLACE INTO account_role_cache (uid, role, cachedAt) " +
+                        "SELECT accountUid, role, CAST(strftime('%s','now') AS INTEGER) * 1000 " +
+                        "FROM user_profile WHERE accountUid != '' AND role IN ('student','caretaker')"
+                )
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -100,7 +154,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "campus_stays.db",
                 )
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                     .build().also { instance = it }
             }
     }

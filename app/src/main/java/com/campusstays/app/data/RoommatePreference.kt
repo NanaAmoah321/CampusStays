@@ -40,6 +40,25 @@ interface RoommateDao {
     @Query("SELECT * FROM roommate_preferences WHERE id = 1")
     fun observe(): Flow<RoommatePreference?>
 
+    @Query("SELECT * FROM roommate_preferences WHERE id = 1")
+    suspend fun get(): RoommatePreference?
+
     @Upsert
     suspend fun upsert(preference: RoommatePreference)
 }
+
+/** Public fields shown only to students who have explicitly opted into roommate discovery. */
+data class RoommateProfile(
+    val uid: String,
+    val name: String,
+    val campus: String,
+    val academicYear: String,
+    val roomSize: Int,
+    val myGender: String,
+    val roommateGender: String,
+    val studyTime: String,
+    val noiseLevel: String,
+    val budgetSplit: String,
+    val maxShare: Int,
+    val updatedAt: Long,
+)

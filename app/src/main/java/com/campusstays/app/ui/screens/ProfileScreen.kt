@@ -48,7 +48,7 @@ import com.campusstays.app.ui.theme.Ink
  * - Log out / Reset profile action
  */
 @Composable
-fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Unit) {
+fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Unit, onFindRoommates: () -> Unit) {
     // Observe persistent profile and saved listings from AppViewModel
     val profile by vm.profile.collectAsStateWithLifecycle()
     val saved by vm.saved.collectAsStateWithLifecycle()
@@ -61,7 +61,7 @@ fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Uni
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Student Profile", style = MaterialTheme.typography.headlineSmall)
+        Text(if (profile.role == "caretaker") "Caretaker Profile" else "Student Profile", style = MaterialTheme.typography.headlineSmall)
 
         // Section 1: Student Avatar & Summary Header
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -72,13 +72,14 @@ fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Uni
             Column(Modifier.weight(1f)) {
                 Text(profile.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(profile.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Target: ${profile.lookingFor}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (profile.role == "student") Text("Target: ${profile.lookingFor}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = { editing = true }) { Icon(Icons.Outlined.Edit, "Edit profile") }
         }
 
         // Section 2: Student Housing Preferences & Application Settings Card
         SettingsCard {
+            if (profile.role == "student") {
             // Saved Accommodations shortcut
             SettingRow(Icons.Outlined.FavoriteBorder, "Saved places", Modifier.clickable(onClick = onSaved)) {
                 Pill("${saved.size}")
@@ -132,6 +133,7 @@ fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Uni
                 )
             }
             DividerLine()
+            }
             // System Dark Mode Toggle
             SettingRow(Icons.Outlined.DarkMode, "Dark mode") {
                 Switch(profile.darkMode, { on -> vm.updateProfile { it.copy(darkMode = on) } })
@@ -148,11 +150,11 @@ fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Uni
         }
         
         // Roommate Finder section
-        com.campusstays.app.ui.components.RoommateFinderCard(vm)
+        if (profile.role == "student") com.campusstays.app.ui.components.RoommateFinderCard(vm, onFindMatches = onFindRoommates)
 
         // Section 3: Landlord / Lister Shortcut Card
-        SettingsCard {
-            SettingRow(Icons.Outlined.AddCircleOutline, "List an accommodation", Modifier.clickable(onClick = onAddListing)) {
+        if (profile.role == "caretaker") SettingsCard {
+            SettingRow(Icons.Outlined.AddCircleOutline, "Caretaker Dashboard", Modifier.clickable(onClick = onAddListing)) {
                 Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -273,15 +275,16 @@ private fun EditProfileDialog(profile: UserProfile, onDismiss: () -> Unit, onSav
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Student Profile") },
+        title = { Text(if (profile.role == "caretaker") "Edit Caretaker Profile" else "Edit Student Profile") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(name, { name = it }, label = { Text("Full name") }, singleLine = true)
-                OutlinedTextField(email, { email = it }, label = { Text("Student email") }, singleLine = true)
+                OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true)
                 OutlinedTextField(phone, { phone = it }, label = { Text("Phone number") }, singleLine = true)
+                if (profile.role == "student") {
                 OutlinedTextField(year, { year = it }, label = { Text("Academic year") }, singleLine = true)
                 OutlinedTextField(
                     budget, { budget = it.filter(Char::isDigit) },
@@ -295,6 +298,7 @@ private fun EditProfileDialog(profile: UserProfile, onDismiss: () -> Unit, onSav
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true
                 )
+                }
             }
         },
         confirmButton = {
@@ -307,8 +311,8 @@ private fun EditProfileDialog(profile: UserProfile, onDismiss: () -> Unit, onSav
                             email = email.trim(),
                             phone = phone.trim(),
                             lookingFor = year.trim(),
-                            maxBudget = budget.toIntOrNull() ?: 8000,
-                            maxWalkMinutes = maxWalk.toIntOrNull() ?: 15
+                            maxBudget = if (profile.role == "student") budget.toIntOrNull() ?: 8000 else profile.maxBudget,
+                            maxWalkMinutes = if (profile.role == "student") maxWalk.toIntOrNull() ?: 15 else profile.maxWalkMinutes
                         )
                     )
                 },

@@ -39,6 +39,8 @@ data class Accommodation(
     val createdAt: Long = System.currentTimeMillis(),
     // 0 = local/legacy, 1 = upload pending, 2 = cloud synced, 3 = delete pending, 4 = retired bundled listing
     @ColumnInfo(defaultValue = "0") val syncState: Int = 0,
+    @ColumnInfo(defaultValue = "''") val ownerId: String = "",
+    @ColumnInfo(defaultValue = "1") val isAvailable: Boolean = true,
 )
 
 
@@ -59,6 +61,8 @@ data class UserProfile(
     val maxWalkMinutes: Int = 15,                        // Maximum walking distance preference
     val newListingAlerts: Boolean = true,
     val darkMode: Boolean = false,
+    @ColumnInfo(defaultValue = "''") val role: String = "",
+    @ColumnInfo(defaultValue = "''") val accountUid: String = "",
     val isOnboarded: Boolean = false,                    // Flag indicating if profile setup is complete
 )
 
