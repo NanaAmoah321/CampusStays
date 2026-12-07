@@ -48,7 +48,7 @@ import com.campusstays.app.ui.theme.Ink
  * - Log out / Reset profile action
  */
 @Composable
-fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Unit) {
+fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Unit, onFindRoommates: () -> Unit) {
     // Observe persistent profile and saved listings from AppViewModel
     val profile by vm.profile.collectAsStateWithLifecycle()
     val saved by vm.saved.collectAsStateWithLifecycle()
@@ -150,7 +150,7 @@ fun ProfileScreen(vm: AppViewModel, onSaved: () -> Unit, onAddListing: () -> Uni
         }
         
         // Roommate Finder section
-        if (profile.role == "student") com.campusstays.app.ui.components.RoommateFinderCard(vm)
+        if (profile.role == "student") com.campusstays.app.ui.components.RoommateFinderCard(vm, onFindMatches = onFindRoommates)
 
         // Section 3: Landlord / Lister Shortcut Card
         if (profile.role == "caretaker") SettingsCard {
