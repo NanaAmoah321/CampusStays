@@ -76,6 +76,9 @@ interface AccommodationDao {
     @Query("SELECT id FROM accommodations WHERE syncState = 2")
     suspend fun getSyncedIds(): List<Long>
 
+    @Query("UPDATE accommodations SET caretakerName = :name, caretakerPhone = :phone, syncState = 1 WHERE ownerId = :uid AND isUserAdded = 1 AND syncState NOT IN (3, 4) AND (caretakerName != :name OR caretakerPhone != :phone)")
+    suspend fun updateOwnedContacts(uid: String, name: String, phone: String)
+
     /** Deletes an accommodation listing by its ID. */
     @Query("DELETE FROM accommodations WHERE id = :id")
     suspend fun delete(id: Long)

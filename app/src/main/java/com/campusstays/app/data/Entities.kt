@@ -36,6 +36,7 @@ data class Accommodation(
     val imageColor: Long,        // ARGB colour value for vector placeholder illustration
     val imageRes: Int = 0,       // Drawable resource ID for real hostel photo (e.g. R.drawable.hostel_akuafo)
     val photoCount: Int = 8,
+    @ColumnInfo(defaultValue = "''") val photoData: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     // 0 = local/legacy, 1 = upload pending, 2 = cloud synced, 3 = delete pending, 4 = retired bundled listing
     @ColumnInfo(defaultValue = "0") val syncState: Int = 0,
@@ -53,7 +54,7 @@ data class UserProfile(
     @PrimaryKey val id: Int = 1,
     val name: String = "Student",
     val email: String = "student@campus.edu",
-    val phone: String = "024 000 0000",
+    val phone: String = "",
     val lookingFor: String = "2026/27 Academic Year",
     val campus: String = "University of Ghana (Legon)", // Target university / school
     val preferredType: String = "Hostel",               // Preferred housing type
