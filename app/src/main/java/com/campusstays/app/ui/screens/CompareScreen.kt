@@ -130,6 +130,7 @@ fun CompareScreen(
                                     HouseImage(
                                         color = a.imageColor,
                                         imageRes = a.imageRes,
+                    photoData = a.photoData,
                                         type = a.type,
                                         modifier = Modifier.fillMaxSize()
                                     )

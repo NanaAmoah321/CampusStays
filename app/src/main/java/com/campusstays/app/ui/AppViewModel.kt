@@ -242,6 +242,7 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
         viewModelScope.launch {
             val updated = change(profile.value)
             repo.saveProfile(updated)
+            if (updated.role == "caretaker") runCatching { repo.retryPending() }
             runCatching { repo.syncRoommateProfileIfOptedIn(updated) }
                 .onFailure { Log.e("CampusStaysAuth", "Background roommate profile sync failed", it) }
         }
@@ -276,8 +277,8 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
 
     fun ownsListing(a: Accommodation): Boolean = profile.value.role == "caretaker" && profile.value.accountUid == com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid && a.isUserAdded && a.ownerId.isNotBlank() && a.ownerId == com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
 
-    fun updateListing(a: Accommodation, price: Int, description: String, phone: String, available: Boolean) {
-        viewModelScope.launch { repo.updateListing(a.id, price, description, phone, available) }
+    fun updateListing(a: Accommodation, price: Int, description: String, phone: String, available: Boolean, photoData: String? = null) {
+        viewModelScope.launch { repo.updateListing(a.id, price, description, phone, available, photoData) }
     }
 
     /** Deletes an accommodation listing from Room DB. */

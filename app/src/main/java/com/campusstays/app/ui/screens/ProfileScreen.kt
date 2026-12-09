@@ -267,8 +267,8 @@ private fun MenuSettingRow(icon: ImageVector, title: String, value: String, opti
 @Composable
 private fun EditProfileDialog(profile: UserProfile, onDismiss: () -> Unit, onSave: (UserProfile) -> Unit) {
     var name by remember { mutableStateOf(profile.name) }
-    var email by remember { mutableStateOf(profile.email) }
-    var phone by remember { mutableStateOf(profile.phone) }
+    val email = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email ?: profile.email
+    var phone by remember { mutableStateOf(profile.phone.filter { it in '0'..'9' }.take(10)) }
     var year by remember { mutableStateOf(profile.lookingFor) }
     var budget by remember { mutableStateOf(profile.maxBudget.toString()) }
     var maxWalk by remember { mutableStateOf(profile.maxWalkMinutes.toString()) }
@@ -282,8 +282,11 @@ private fun EditProfileDialog(profile: UserProfile, onDismiss: () -> Unit, onSav
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(name, { name = it }, label = { Text("Full name") }, singleLine = true)
-                OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true)
-                OutlinedTextField(phone, { phone = it }, label = { Text("Phone number") }, singleLine = true)
+                OutlinedTextField(email, {}, label = { Text("Account email") }, readOnly = true, singleLine = true)
+                OutlinedTextField(phone, { phone = it.filter { ch -> ch in '0'..'9' }.take(10) }, label = { Text("Phone number") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    supportingText = { Text(if (profile.role == "caretaker") "Used on all your listings (10 digits)" else "Enter exactly 10 digits") },
+                    isError = phone.isNotEmpty() && phone.length != 10)
                 if (profile.role == "student") {
                 OutlinedTextField(year, { year = it }, label = { Text("Academic year") }, singleLine = true)
                 OutlinedTextField(
@@ -303,7 +306,7 @@ private fun EditProfileDialog(profile: UserProfile, onDismiss: () -> Unit, onSav
         },
         confirmButton = {
             TextButton(
-                enabled = name.isNotBlank(),
+                enabled = name.isNotBlank() && phone.length == 10,
                 onClick = {
                     onSave(
                         profile.copy(
