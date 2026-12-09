@@ -93,10 +93,12 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
     var resetDialogError by remember { mutableStateOf<String?>(null) }
 
     // Form Validation Checks
-    val isSignInValid = email.contains("@") && password.isNotBlank()
-    val isSignUpValid = signupRole.isNotBlank() && email.contains("@") &&
+    val normalizedEmail = email.trim().lowercase(Locale.ROOT)
+    val validEmail = android.util.Patterns.EMAIL_ADDRESS.matcher(normalizedEmail).matches()
+    val isSignInValid = validEmail && password.isNotBlank()
+    val isSignUpValid = signupRole.isNotBlank() && validEmail &&
             password.length >= 6 &&
-            name.isNotBlank() && (signupRole != "caretaker" || phone.isNotBlank()) &&
+            name.isNotBlank() && phone.length == 10 && phone.all { it in '0'..'9' } &&
             campus.isNotBlank() &&
             budget.isNotBlank() && budget.all { it.isDigit() } &&
             maxWalk.isNotBlank() && maxWalk.all { it.isDigit() }
@@ -111,7 +113,7 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
 
         scope.launch {
             var firebaseAuthSucceeded = false
-            val trimmedEmail = email.trim().replace(",", ".")
+            val trimmedEmail = normalizedEmail
             val submittingMode = authMode
             val requestedRole = signupRole
 
@@ -139,7 +141,7 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                         accountUid = uid,
                         newListingAlerts = requestedRole == "student",
                         email = trimmedEmail,
-                        phone = phone.trim().ifEmpty { "024 000 0000" },
+                        phone = phone,
                         campus = campus,
                         preferredType = preferredType,
                         lookingFor = year.trim().ifEmpty { "2026/27 Academic Year" },
@@ -162,7 +164,7 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                     val existing = vm.getProfile()
                     val sameUidProfile = existing?.takeIf { it.accountUid == uid }
                     val sameEmailProfile = existing?.takeIf {
-                        it.email.equals(trimmedEmail, ignoreCase = true)
+                        it.accountUid.isBlank() && it.email.equals(trimmedEmail, ignoreCase = true)
                     }
                     val profileToSave = sameUidProfile?.copy(
                         email = trimmedEmail,
@@ -174,7 +176,7 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
                                 if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString()
                             },
                         email = trimmedEmail,
-                        phone = sameEmailProfile?.phone ?: "024 000 0000",
+                        phone = sameEmailProfile?.phone.orEmpty(),
                         campus = sameEmailProfile?.campus ?: UNIVERSITIES.first(),
                         preferredType = sameEmailProfile?.preferredType ?: "Hostel",
                         lookingFor = sameEmailProfile?.lookingFor ?: "2026/27 Academic Year",
@@ -412,9 +414,11 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
 
                     OutlinedTextField(
                         value = phone,
-                        onValueChange = { phone = it },
+                        onValueChange = { phone = it.filter { ch -> ch in '0'..'9' }.take(10) },
                         label = { Text("Phone Number") },
-                        placeholder = { Text("024 000 0000") },
+                        placeholder = { Text("0241234567") },
+                        supportingText = { Text("Enter exactly 10 digits") },
+                        isError = phone.isNotEmpty() && phone.length != 10,
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),

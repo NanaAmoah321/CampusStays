@@ -213,6 +213,10 @@ class Repository(private val db: AppDatabase) {
 
         restoreRoommatePreference(uid)
         val profile = profiles.get()?.takeIf { it.accountUid == uid } ?: return
+        if (profile.role == "caretaker") {
+            reconcileOwnedContacts()
+            retryPending()
+        }
         syncRoommateProfileIfOptedIn(profile)
     }
 
@@ -260,7 +264,11 @@ class Repository(private val db: AppDatabase) {
         // Generate a cross-device ID instead of relying on per-device SQLite row numbers.
         val stableId = if (accommodation.id != 0L) accommodation.id else System.currentTimeMillis() * 1000 + (0..999).random()
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: error("Sign in to publish")
-        val listing = accommodation.copy(id = stableId, isUserAdded = true, syncState = 1, ownerId = uid)
+        val owner = profiles.get()?.takeIf { it.accountUid == uid && it.role == "caretaker" } ?: error("Caretaker profile required")
+        val contact = owner.phone.filter { it in '0'..'9' }
+        require(contact.length == 10 && owner.name.isNotBlank()) { "Set your profile name and phone first" }
+        require(accommodation.photoData.length <= 400000) { "Photo is too large" }
+        val listing = accommodation.copy(id = stableId, isUserAdded = true, syncState = 1, ownerId = uid, caretakerName = owner.name.trim(), caretakerPhone = contact)
         accommodations.upsert(listing)
         if (cloudRepo.publishToCloud(listing) != null) {
             accommodations.upsert(listing.copy(syncState = 2))
@@ -268,11 +276,18 @@ class Repository(private val db: AppDatabase) {
         return stableId
     }
 
-    suspend fun updateListing(id: Long, price: Int, description: String, phone: String, available: Boolean) {
+    suspend fun updateListing(id: Long, price: Int, description: String, phone: String, available: Boolean, photoData: String? = null) {
         if (!canManage()) return
         val listing = accommodations.getById(id) ?: return
         if (!listing.isUserAdded || listing.ownerId.isBlank() || listing.ownerId != FirebaseAuth.getInstance().currentUser?.uid) return
-        val updated = listing.copy(pricePerYear = price, description = description, caretakerPhone = phone, isAvailable = available, syncState = 1)
+        val owner = profiles.get()?.takeIf { it.accountUid == listing.ownerId && it.role == "caretaker" } ?: return
+        val contact = owner.phone.filter { it in '0'..'9' }
+        val photo = photoData ?: listing.photoData
+        require(photo.length <= 400000) { "Photo is too large" }
+        val updated = listing.copy(pricePerYear = price, description = description,
+            caretakerName = owner.name.trim().ifBlank { listing.caretakerName },
+            caretakerPhone = contact.takeIf { it.length == 10 } ?: listing.caretakerPhone,
+            photoData = photo, photoCount = 1, isAvailable = available, syncState = 1)
         accommodations.upsert(updated)
         if (cloudRepo.publishToCloud(updated) != null) accommodations.upsert(updated.copy(syncState = 2))
     }
@@ -331,8 +346,19 @@ class Repository(private val db: AppDatabase) {
                 for (id in accommodations.getSyncedIds()) {
                     if (id !in remoteIds) accommodations.delete(id)
                 }
+                reconcileOwnedContacts()
                 retryPending()
             }
+        }
+    }
+
+    /** Reconcile only listings belonging to the currently authenticated caretaker. */
+    private suspend fun reconcileOwnedContacts() {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        val owner = profiles.get()?.takeIf { it.accountUid == uid && it.role == "caretaker" } ?: return
+        val phone = owner.phone.filter { it in '0'..'9' }
+        if (owner.name.isNotBlank() && phone.length == 10 && phone != "0240000000") {
+            accommodations.updateOwnedContacts(uid, owner.name.trim(), phone)
         }
     }
 
@@ -355,7 +381,14 @@ class Repository(private val db: AppDatabase) {
 
     /** Persist profile details locally; cloud publication is deliberately a separate background operation. */
     suspend fun saveProfile(profile: UserProfile) {
-        profiles.upsert(profile)
+        val user = FirebaseAuth.getInstance().currentUser
+        val updated = if (user != null && profile.accountUid == user.uid) profile.copy(email = user.email ?: profile.email) else profile
+        db.withTransaction {
+            profiles.upsert(updated)
+            if (user != null && updated.accountUid == user.uid && updated.role == "caretaker" && updated.phone.length == 10 && updated.phone.all { it in '0'..'9' }) {
+                accommodations.updateOwnedContacts(user.uid, updated.name.trim(), updated.phone)
+            }
+        }
     }
 
     /** Resets the saved bookmarks, signs out of Firebase, and clears the profile onboarding status. */

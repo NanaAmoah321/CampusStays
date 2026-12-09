@@ -1,10 +1,15 @@
 package com.campusstays.app.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.campusstays.app.ui.components.HouseImage
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -35,7 +40,7 @@ private val PHOTO_COLORS = listOf(0xFFA67C5B, 0xFF8C6B4F, 0xFFB0806A, 0xFF5E7A94
  * - Housing type selection & occupancy details
  * - Annual rent price & walking distance to campus
  * - Facility checkboxes (Wi-Fi, Water, Power, Security, Kitchen, etc.)
- * - Caretaker contact info with "Use My Profile Contact" auto-fill shortcut
+ * - Caretaker contact info derived from the authenticated profile
  * Inserts the record directly into Room DB (`accommodations` table) with `isUserAdded = true`.
  */
 @Composable
@@ -44,6 +49,22 @@ fun AddListingScreen(vm: AppViewModel, onDone: () -> Unit) {
     val profile by vm.profile.collectAsStateWithLifecycle()
 
     // Local form state variables
+    var photoData by remember { mutableStateOf("") }
+    var loadingPhoto by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            loadingPhoto = true
+            scope.launch {
+                try {
+                    val encoded = com.campusstays.app.ui.components.encodeListingPhoto(context, uri)
+                    photoData = encoded
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Could not load photo. Choose another image.", Toast.LENGTH_SHORT).show()
+                } finally { loadingPhoto = false }
+            }
+        }
+    }
     var name by remember { mutableStateOf("") }
     var campus by remember { mutableStateOf(profile.campus) }
     var type by remember { mutableStateOf("Hostel") }
@@ -52,14 +73,14 @@ fun AddListingScreen(vm: AppViewModel, onDone: () -> Unit) {
     var price by remember { mutableStateOf("") }
     var occupancy by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    var caretaker by remember { mutableStateOf(profile.name) }
-    var phone by remember { mutableStateOf(profile.phone) }
+    val caretaker = profile.name
+    val phone = profile.phone.filter { it in '0'..'9' }
     var facilities by remember { mutableStateOf(setOf<Facility>()) }
     var power by remember { mutableStateOf(false) }
 
     // Validation check ensuring mandatory fields are filled
-    val valid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null && (price.toIntOrNull() ?: 0) > 0 && name.isNotBlank() && location.isNotBlank() && walk.toIntOrNull() != null &&
-        price.toIntOrNull() != null && caretaker.isNotBlank() && phone.isNotBlank()
+    val valid = !loadingPhoto && com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null && (price.toIntOrNull() ?: 0) > 0 && name.isNotBlank() && location.isNotBlank() && walk.toIntOrNull() != null &&
+        price.toIntOrNull() != null && caretaker.isNotBlank() && phone.length == 10
 
     Column(Modifier.fillMaxSize()) {
         // Section 1: Navigation Header
@@ -73,6 +94,14 @@ fun AddListingScreen(vm: AppViewModel, onDone: () -> Unit) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            SectionLabel("Listing photo")
+            if (photoData.isNotBlank()) {
+                HouseImage(0xFFA67C5B, Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(14.dp)), photoData = photoData)
+                TextButton(onClick = { photoData = "" }) { Text("Remove photo") }
+            }
+            OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !loadingPhoto, modifier = Modifier.fillMaxWidth()) {
+                Text(if (loadingPhoto) "Preparing photo..." else if (photoData.isBlank()) "Add accommodation photo" else "Replace photo")
+            }
             // Accommodation Name
             Field(name, { name = it }, "Accommodation Name (e.g. Akuafo Heights Hostel)")
 
@@ -124,15 +153,11 @@ fun AddListingScreen(vm: AppViewModel, onDone: () -> Unit) {
             }
 
             // Caretaker Contact Section with Profile Auto-fill Shortcut
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("Caretaker / Contact Details")
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { caretaker = profile.name; phone = profile.phone }) {
-                    Text("Use My Profile Contact", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-            Field(caretaker, { caretaker = it }, "Caretaker / Owner Name")
-            Field(phone, { phone = it }, "Contact Phone Number", keyboard = KeyboardType.Phone)
+            SectionLabel("Caretaker / Contact Details")
+            OutlinedTextField(caretaker, {}, label = { Text("Caretaker / Owner Name") }, readOnly = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(phone, {}, label = { Text("Profile phone number") }, readOnly = true, modifier = Modifier.fillMaxWidth(),
+                supportingText = { Text("Update your phone number in Profile. It is used on all your listings.") },
+                isError = phone.length != 10)
             Spacer(Modifier.height(8.dp))
         }
 
@@ -152,7 +177,7 @@ fun AddListingScreen(vm: AppViewModel, onDone: () -> Unit) {
                         hasOwnBathroom = Facility.BATHROOM in facilities, hasKitchen = Facility.KITCHEN in facilities,
                         isFurnished = Facility.FURNISHED in facilities,
                         caretakerName = caretaker.trim(), caretakerPhone = phone.trim(),
-                        isUserAdded = true, imageColor = PHOTO_COLORS.random(), photoCount = 1,
+                        isUserAdded = true, imageColor = PHOTO_COLORS.random(), photoCount = 1, photoData = photoData,
                     )
                 )
                 Toast.makeText(context, "Listing saved; cloud sync may be pending.", Toast.LENGTH_SHORT).show()

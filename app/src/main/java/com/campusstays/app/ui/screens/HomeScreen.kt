@@ -243,7 +243,7 @@ private fun RecommendedCard(a: Accommodation, matchScore: Int, onClick: () -> Un
         modifier = Modifier.width(250.dp),
     ) {
         Box {
-            HouseImage(a.imageColor, Modifier.fillMaxWidth().height(135.dp), imageRes = a.imageRes, type = a.type)
+            HouseImage(a.imageColor, Modifier.fillMaxWidth().height(135.dp), imageRes = a.imageRes, type = a.type, photoData = a.photoData)
             MatchBadge(matchScore, Modifier.align(Alignment.TopStart).padding(10.dp))
             HeartButton(a.isSaved, onToggleSave, Modifier.align(Alignment.TopEnd).padding(10.dp), onImage = true)
         }
@@ -272,7 +272,7 @@ private fun FeaturedCard(a: Accommodation, onClick: () -> Unit, onToggleSave: ()
         modifier = Modifier.width(220.dp),
     ) {
         Box {
-            HouseImage(a.imageColor, Modifier.fillMaxWidth().height(125.dp), imageRes = a.imageRes, type = a.type)
+            HouseImage(a.imageColor, Modifier.fillMaxWidth().height(125.dp), imageRes = a.imageRes, type = a.type, photoData = a.photoData)
             HeartButton(a.isSaved, onToggleSave, Modifier.align(Alignment.TopEnd).padding(10.dp), onImage = true)
         }
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

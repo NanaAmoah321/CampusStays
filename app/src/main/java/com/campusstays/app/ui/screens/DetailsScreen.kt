@@ -74,6 +74,7 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
                 HouseImage(
                     color = a.imageColor + (photoIndex * 100000L),
                     imageRes = a.imageRes,
+                    photoData = a.photoData,
                     type = a.type,
                     sceneIndex = photoIndex,
                     modifier = Modifier.fillMaxSize().clickable {
@@ -104,9 +105,9 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
                     HeartButton(a.isSaved, { vm.toggleSaved(a) }, size = 40.dp, onImage = true)
                 }
 
-                val currentLabel = photoLabels.getOrElse(photoIndex - 1) { "Photo $photoIndex" }
+                val currentLabel = if (a.isUserAdded) "Listing photo" else photoLabels.getOrElse(photoIndex - 1) { "Photo $photoIndex" }
                 Text(
-                    "📷 $photoIndex / ${a.photoCount}: $currentLabel (Tap to view next)",
+                    "📷 $photoIndex / ${a.photoCount}: $currentLabel",
                     color = Color.White,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
@@ -200,35 +201,21 @@ fun DetailsScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
 
-                        // Header Row with Title and "Write a Review" button
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    "Student Reviews & Feedback",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    "${reviews.size} total reviews",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        // Stack the heading and action so neither is squeezed on narrow screens.
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Student Reviews & Feedback", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("${reviews.size} total reviews", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-
-                            // "Write a Review" button opening review dialog
-                            Button(
+                            OutlinedButton(
                                 onClick = { showReviewDialog = true },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Color.White),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                             ) {
-                                Icon(Icons.Outlined.RateReview, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Write a Review", style = MaterialTheme.typography.labelMedium)
+                                Icon(Icons.Outlined.RateReview, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Write a Review", style = MaterialTheme.typography.labelLarge)
                             }
                         }
 

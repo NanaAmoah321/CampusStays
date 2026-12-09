@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -65,7 +66,20 @@ fun HouseImage(
     type: String = "Hostel",
     sceneIndex: Int = 1,
     houseScale: Float = 0.62f,
+    photoData: String = "",
 ) {
+    val uploaded = remember(photoData) {
+        if (photoData.isBlank()) null else runCatching {
+            val bytes = android.util.Base64.decode(photoData, android.util.Base64.DEFAULT)
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let {
+                it.asImageBitmap()
+            }
+        }.getOrNull()
+    }
+    if (uploaded != null) {
+        Image(bitmap = uploaded, contentDescription = "Accommodation photo", contentScale = ContentScale.Crop, modifier = modifier)
+        return
+    }
     // Room stores resource IDs as integers, which can change between APK builds.
     // Only accept the known hostel photo drawables; never send an arbitrary stale ID
     // (such as a Google Sign-In nine-patch) to painterResource.
@@ -317,7 +331,7 @@ fun ListingRow(
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
-                HouseImage(item.imageColor, Modifier.size(88.dp).clip(RoundedCornerShape(12.dp)), imageRes = item.imageRes, type = item.type)
+                HouseImage(item.imageColor, Modifier.size(88.dp).clip(RoundedCornerShape(12.dp)), imageRes = item.imageRes, type = item.type, photoData = item.photoData)
                 if (matchScore != null && matchScore >= 80) {
                     MatchBadge(matchScore, Modifier.align(Alignment.TopStart).padding(4.dp))
                 }
@@ -392,7 +406,7 @@ fun FeaturedCard(
         modifier = Modifier.width(220.dp),
     ) {
         Box {
-            HouseImage(a.imageColor, Modifier.fillMaxWidth().height(125.dp))
+            HouseImage(a.imageColor, Modifier.fillMaxWidth().height(125.dp), imageRes = a.imageRes, type = a.type, photoData = a.photoData)
             HeartButton(a.isSaved, onToggleSave, Modifier.align(Alignment.TopEnd).padding(10.dp), onImage = true)
             if (onToggleCompare != null) {
                 Surface(
