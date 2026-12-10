@@ -18,9 +18,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.campusstays.app.data.RoommateProfile
 import com.campusstays.app.ui.AppViewModel
+import com.campusstays.app.ui.components.ConnectActions
+import com.campusstays.app.ui.components.ConnectionsShortcut
 
 @Composable
-fun RoommateMatchesScreen(vm: AppViewModel, onBack: () -> Unit) {
+fun RoommateMatchesScreen(vm: AppViewModel, onBack: () -> Unit, onOpenRequests: () -> Unit) {
     val matches by vm.roommateMatches.collectAsStateWithLifecycle()
     val preference by vm.roommatePreference.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -28,6 +30,7 @@ fun RoommateMatchesScreen(vm: AppViewModel, onBack: () -> Unit) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
             Text("Discover Roommates", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
+        ConnectionsShortcut(vm, onOpenRequests)
         Text("These students match your preferences and you match theirs. Only students who opted in are shown.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!preference.lookingForRoommate) {
@@ -37,13 +40,13 @@ fun RoommateMatchesScreen(vm: AppViewModel, onBack: () -> Unit) {
         } else {
             Text(matches.size.toString() + " mutual " + if (matches.size == 1) "match" else "matches",
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            matches.forEach { RoommateMatchCard(it) }
+            matches.forEach { RoommateMatchCard(it, vm) }
         }
     }
 }
 
 @Composable
-private fun RoommateMatchCard(person: RoommateProfile) {
+private fun RoommateMatchCard(person: RoommateProfile, vm: AppViewModel) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
@@ -68,6 +71,7 @@ private fun RoommateMatchCard(person: RoommateProfile) {
             Text("Maximum rent share: " + if (person.maxShare > 0) "GH₵ " + person.maxShare + "/year" else "Not specified")
             Text("Your preferences are mutually compatible. Agree on the specific accommodation and rent before making arrangements.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ConnectActions(vm, person.uid)
         }
     }
 }
