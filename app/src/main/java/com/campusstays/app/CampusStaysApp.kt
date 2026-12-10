@@ -60,7 +60,20 @@ class CampusStaysApp : Application() {
             runCatching { connectivity.registerDefaultNetworkCallback(callback) }
         }
 
-
+        // Show a notification when another student sends a connect request.
+        appScope.launch {
+            runCatching {
+                repository.connectCloud.watchNewIncomingRequests { request ->
+                    NotificationHelper.showNotification(
+                        context = this@CampusStaysApp,
+                        title = "New connect request",
+                        body = "Someone wants to connect with you. Open Profile → Connect requests to respond.",
+                        notificationId = request.id.hashCode(),
+                    )
+                }
+            }
+        }
+        
         // Pre-populate sample listings if database is empty on first launch
         appScope.launch {
             runCatching { repository.seedIfEmpty() }
