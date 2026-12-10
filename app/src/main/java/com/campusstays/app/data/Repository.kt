@@ -27,6 +27,9 @@ class Repository(private val db: AppDatabase) {
     // MODIFICATION/ADDITION: Added ReviewDao reference for review database operations
     private val reviews = db.reviewDao()
     val cloudRepo = CloudRepository(db)
+    
+    // Connect requests between matched roommates, and the private phone numbers they unlock.
+    val connectCloud = ConnectRequestsCloud()
 
     // Roommate Finder: preferences database access
     private val roommates = db.roommateDao()
@@ -213,6 +216,8 @@ class Repository(private val db: AppDatabase) {
 
         restoreRoommatePreference(uid)
         val profile = profiles.get()?.takeIf { it.accountUid == uid } ?: return
+        // Copy the registered phone number to private_contacts (readable only by accepted connections).
+        connectCloud.syncPrivateContact(profile)
         if (profile.role == "caretaker") {
             reconcileOwnedContacts()
             retryPending()

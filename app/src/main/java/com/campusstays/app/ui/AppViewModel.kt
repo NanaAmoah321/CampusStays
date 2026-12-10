@@ -26,6 +26,14 @@ import kotlinx.coroutines.launch
 import com.campusstays.app.data.Review
 import com.campusstays.app.data.RoommatePreference
 import com.campusstays.app.data.RoommateProfile
+import com.campusstays.app.data.ConnectRequest
+import com.campusstays.app.data.ConnectStatus
+import com.campusstays.app.data.Connection
+import com.campusstays.app.data.ConnectionState
+import com.campusstays.app.data.RequestWithProfile
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Enumeration of available housing facilities/amenities.
@@ -158,6 +166,117 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
         viewModelScope.launch { repo.saveRoommatePreference(change(roommatePreference.value)) }
     }
 
+        // ---------------- Connect requests ----------------
+
+    private val connectCloud = repo.connectCloud
+
+    /** The signed-in student's uid; updates on sign-in and sign-out. */
+    private val myUid: StateFlow<String?> = connectCloud.observeAuthUid()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid)
+
+    /** Opted-in public roommate profiles, used to show who sent a request. */
+    private val roommateDirectory: StateFlow<List<RoommateProfile>> =
+        repo.roommateProfiles.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Requests other students sent me: watches the cloud for receiverUid == my uid. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val incomingRequests: StateFlow<List<ConnectRequest>> = myUid
+        .flatMapLatest { uid -> if (uid == null) flowOf(emptyList()) else connectCloud.observeIncoming(uid) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Requests I sent: watches the cloud for senderUid == my uid. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val outgoingRequests: StateFlow<List<ConnectRequest>> = myUid
+        .flatMapLatest { uid -> if (uid == null) flowOf(emptyList()) else connectCloud.observeOutgoing(uid) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** For each other student's uid, which connect button their card should show. */
+    val connectionStates: StateFlow<Map<String, ConnectionState>> =
+        combine(incomingRequests, outgoingRequests) { incoming, outgoing ->
+            val states = mutableMapOf<String, ConnectionState>()
+            outgoing.forEach { request ->
+                states[request.receiverUid] =
+                    if (request.status == ConnectStatus.ACCEPTED) ConnectionState.Connected
+                    else ConnectionState.RequestSent // pending and declined look the same to the sender
+            }
+            incoming.forEach { request ->
+                if (states[request.senderUid] == ConnectionState.Connected) return@forEach
+                states[request.senderUid] =
+                    if (request.status == ConnectStatus.ACCEPTED) ConnectionState.Connected
+                    else ConnectionState.Incoming(request)
+            }
+            states.toMap()
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Pending requests waiting for my answer, newest first, with the sender's public profile. */
+    val pendingRequests: StateFlow<List<RequestWithProfile>> =
+        combine(incomingRequests, roommateDirectory) { incoming, directory ->
+            incoming.filter { it.status == ConnectStatus.PENDING }
+                .sortedByDescending { it.createdAt }
+                .map { request -> RequestWithProfile(request, directory.firstOrNull { it.uid == request.senderUid }) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Number shown on the Profile tab badge. */
+    val pendingRequestCount: StateFlow<Int> =
+        incomingRequests.map { list -> list.count { it.status == ConnectStatus.PENDING } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /** Students I'm connected with (an accepted request in either direction). */
+    val connections: StateFlow<List<Connection>> =
+        combine(incomingRequests, outgoingRequests, roommateDirectory) { incoming, outgoing, directory ->
+            val uids = (outgoing.filter { it.status == ConnectStatus.ACCEPTED }.map { it.receiverUid } +
+                incoming.filter { it.status == ConnectStatus.ACCEPTED }.map { it.senderUid }).distinct()
+            uids.map { uid -> Connection(uid, directory.firstOrNull { it.uid == uid }) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _sendingTo = MutableStateFlow<Set<String>>(emptySet())
+    /** uids with a request currently being sent, so the button can't be tapped twice. */
+    val sendingTo: StateFlow<Set<String>> = _sendingTo.asStateFlow()
+
+    private val _connectMessage = MutableStateFlow<String?>(null)
+    /** One-off error message for the connect feature, shown as a Toast. */
+    val connectMessage: StateFlow<String?> = _connectMessage.asStateFlow()
+    fun clearConnectMessage() { _connectMessage.value = null }
+
+    /** Sends a connect request. If they already sent me one, accepts theirs instead of creating a second. */
+    fun sendConnectRequest(otherUid: String) {
+        val uid = myUid.value ?: return
+        if (otherUid == uid || otherUid in _sendingTo.value) return
+        val state = connectionStates.value[otherUid] ?: ConnectionState.None
+        _sendingTo.value = _sendingTo.value + otherUid
+        viewModelScope.launch {
+            try {
+                when (state) {
+                    is ConnectionState.Incoming -> connectCloud.respond(state.request.id, accept = true)
+                    ConnectionState.None -> connectCloud.send(uid, otherUid)
+                    else -> Unit
+                }
+            } catch (e: Exception) {
+                Log.e("ConnectRequests", "Failed to send connect request", e)
+                _connectMessage.value = "Couldn't send the request. Check your connection and try again."
+            } finally {
+                _sendingTo.value = _sendingTo.value - otherUid
+            }
+        }
+    }
+
+    /** Accepts or declines a request I received. */
+    fun respondToRequest(request: ConnectRequest, accept: Boolean) {
+        viewModelScope.launch {
+            try {
+                connectCloud.respond(request.id, accept)
+            } catch (e: Exception) {
+                Log.e("ConnectRequests", "Failed to respond to connect request", e)
+                _connectMessage.value = "Couldn't update the request. Check your connection and try again."
+            }
+        }
+    }
+
+    /** Phone number of a connected student: "" if none saved, null if it couldn't be read. */
+    suspend fun loadContactPhone(otherUid: String): String? = connectCloud.fetchPhone(otherUid)
+
+    // ---------------- End of connect requests ----------------
+    
     private val _filters = MutableStateFlow(Filters())
     val filters: StateFlow<Filters> = _filters.asStateFlow()
 
@@ -245,6 +364,8 @@ class AppViewModel(private val repo: Repository) : ViewModel() {
             if (updated.role == "caretaker") runCatching { repo.retryPending() }
             runCatching { repo.syncRoommateProfileIfOptedIn(updated) }
                 .onFailure { Log.e("CampusStaysAuth", "Background roommate profile sync failed", it) }
+            // Keep the private phone copy (shared only with accepted connections) up to date.
+            runCatching { repo.connectCloud.syncPrivateContact(updated) }
         }
     }
 

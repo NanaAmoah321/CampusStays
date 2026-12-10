@@ -103,6 +103,7 @@ fun CampusStaysNavHost(vm: AppViewModel) {
 
     val profile by vm.profile.collectAsStateWithLifecycle()
     val compareList by vm.compareList.collectAsStateWithLifecycle()
+    val pendingRequestCount by vm.pendingRequestCount.collectAsStateWithLifecycle()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     val showBar = TABS.any { it.route == currentRoute }
@@ -258,7 +259,13 @@ fun CampusStaysNavHost(vm: AppViewModel) {
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { nav.switchTab(tab.route.substringBefore("?")) },
-                                icon = { Icon(if (selected) tab.selectedIcon else tab.icon, tab.label) },
+                                icon = {
+                                    BadgedBox(badge = {
+                                        if (tab.route == "profile" && pendingRequestCount > 0) Badge { Text(pendingRequestCount.toString()) }
+                                    }) {
+                                        Icon(if (selected) tab.selectedIcon else tab.icon, tab.label)
+                                    }
+                                },
                                 label = { Text(tab.label) },
                                 colors = NavigationBarItemDefaults.colors(
                                     indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -325,11 +332,15 @@ fun CampusStaysNavHost(vm: AppViewModel) {
 
             // Student Profile Route
             composable("profile") {
-                ProfileScreen(vm, onSaved = { nav.switchTab("saved") }, onAddListing = { nav.navigate("caretaker") }, onFindRoommates = { nav.navigate("roommates") })
+                ProfileScreen(vm, onSaved = { nav.switchTab("saved") }, onAddListing = { nav.navigate("caretaker") }, onFindRoommates = { nav.navigate("roommates") }, onOpenRequests = { nav.navigate("connect_requests") })
             }
 
             composable("roommates") {
-                RoommateMatchesScreen(vm, onBack = { nav.popBackStack() })
+                RoommateMatchesScreen(vm, onBack = { nav.popBackStack() }, onOpenRequests = { nav.navigate("connect_requests") })
+            }
+
+            composable("connect_requests") {
+                ConnectRequestsScreen(vm, onBack = { nav.popBackStack() })
             }
 
             // Accommodation Listing Details Route
